@@ -59,6 +59,10 @@ class _ServersPageState extends State<ServersPage> {
   /// answer only an account's pass), so the page says to add one instead.
   bool get _noAccounts => _core.status?.totalAccounts == 0;
 
+  /// Through WARP alone no location is used: none is measured (the core
+  /// refuses it).
+  bool get _warpOnly => _core.status?.warpOnly ?? false;
+
   @override
   void initState() {
     super.initState();
@@ -87,6 +91,7 @@ class _ServersPageState extends State<ServersPage> {
       // core does it also while the proxy is off).
       final at = _pingedAt;
       if (!_noAccounts &&
+          !_warpOnly &&
           (at == null || DateTime.now().difference(at) > _pingStale)) {
         unawaited(_test());
       }
@@ -296,7 +301,7 @@ class _ServersPageState extends State<ServersPage> {
                   label: Text(l.stopDelayTest),
                 )
               : TextButton.icon(
-                  onPressed: _locations != null && !noAccounts
+                  onPressed: _locations != null && !noAccounts && !_warpOnly
                       ? () => _test(fresh: true)
                       : null,
                   icon: const Icon(Icons.speed_rounded, size: 18),

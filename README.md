@@ -186,6 +186,7 @@ Arman VPN is built on the work of these open-source projects:
 - [uTLS](https://github.com/refraction-networking/utls)
 - [sing-tun](https://github.com/SagerNet/sing-tun)
 - [gVisor](https://gvisor.dev)
+- [Aether](https://github.com/CluvexStudio/Aether)
 - [hev-socks5-tunnel](https://github.com/heiher/hev-socks5-tunnel)
 - [Iran-v2ray-rules](https://github.com/Chocolate4U/Iran-v2ray-rules)
 - [v2ray-rules-dat](https://github.com/Loyalsoldier/v2ray-rules-dat)

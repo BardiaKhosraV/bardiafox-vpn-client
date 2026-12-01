@@ -270,6 +270,7 @@ class _SettingsListState extends State<_SettingsList> {
       SettingsSection.routing,
       SettingsSection.dns,
       SettingsSection.usage,
+      SettingsSection.warp,
       SettingsSection.relay,
       SettingsSection.fragment,
       SettingsSection.upstreamProxy,
@@ -313,7 +314,8 @@ class _SettingsListState extends State<_SettingsList> {
           section(SettingsSection.dns, Icons.dns_rounded, l.sectionDns),
         ]),
       ?group(l.sectionBypass, [
-          section(SettingsSection.relay, Icons.cloud_outlined, l.apiRelay),
+          section(SettingsSection.warp, Icons.cloud_outlined, l.warp),
+          section(SettingsSection.relay, Icons.cloud_sync_outlined, l.apiRelay),
           section(
             SettingsSection.fragment,
             Icons.content_cut_rounded,

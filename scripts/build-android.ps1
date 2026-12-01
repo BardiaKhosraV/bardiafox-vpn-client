@@ -101,6 +101,23 @@ try {
     Pop-Location
 }
 
+# The WARP engine (core/internal/warp) for each ABI, when this checkout has
+# it: third_party\aether\android-<abi>\aether, which CI builds and a local
+# build may put there. It goes into the APK as libaether.so, which Android
+# unpacks into the app's native library folder, where the core runs it.
+# Without it the app has no WARP.
+foreach ($abi in 'arm64-v8a', 'armeabi-v7a', 'x86_64') {
+    $engine = "$root\third_party\aether\android-$abi\aether"
+    $libs = "$root\app\android\app\src\main\jniLibs\$abi"
+    if (Test-Path $engine) {
+        New-Item -ItemType Directory -Force $libs | Out-Null
+        Copy-Item $engine "$libs\libaether.so" -Force
+    } else {
+        Remove-Item "$libs\libaether.so" -ErrorAction SilentlyContinue
+        Write-Host "No WARP engine for $abi at $engine; that APK has no WARP"
+    }
+}
+
 Push-Location "$root\app"
 try {
     # The packages from the local cache when it has them; from pub.dev
