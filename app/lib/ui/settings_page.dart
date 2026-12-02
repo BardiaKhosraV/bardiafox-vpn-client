@@ -19,6 +19,7 @@ import 'data_usage.dart';
 import 'format.dart';
 import 'port_dialog.dart';
 import 'relay_test_dialog.dart';
+import 'reset_settings.dart';
 import 'warp_details.dart';
 import 'widgets.dart';
 
@@ -485,8 +486,9 @@ class _SettingsPageState extends State<SettingsPage> {
                     if (matches(entry.$3)) entry,
                 ],
                 onOpenLogs != null && title == l.groupApp && matches(l.navLogs),
+                title == l.groupApp && matches(l.resetSettings),
               ),
-          ].where((g) => g.$2.isNotEmpty || g.$3).toList();
+          ].where((g) => g.$2.isNotEmpty || g.$3 || g.$4).toList();
           // The settings themselves, when something was typed: the name of
           // each, under the section that holds it, so one tap opens it.
           final hits = _query.isEmpty
@@ -542,11 +544,11 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                   ),
                 ),
-              for (final (title, entries, logs) in shown)
+              for (final (title, entries, logs, reset) in shown)
                 SettingsGroup(
                   title: title,
                   tiles: [
-                    // Advanced last of all, after the logs.
+                    // Advanced after the logs; the reset last of all.
                     for (final (section, icon, name) in entries)
                       if (section != SettingsSection.advanced)
                         row(icon, name, () => setState(() => _open = section)),
@@ -555,6 +557,7 @@ class _SettingsPageState extends State<SettingsPage> {
                     for (final (section, icon, name) in entries)
                       if (section == SettingsSection.advanced)
                         row(icon, name, () => setState(() => _open = section)),
+                    if (reset) ResetSettingsTile(core: _core, onReset: _load),
                   ],
                 ),
               if (hits.isNotEmpty)
