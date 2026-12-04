@@ -1,0 +1,102 @@
+name: Apply uploaded ZIP update
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '*.zip'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apply-zip-update-main
+  cancel-in-progress: false
+
+jobs:
+  apply-update:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate and extract uploaded ZIP files
+        shell: bash
+        run: |
+          python3 <<'PY'
+          import glob
+          import os
+          import shutil
+          import stat
+          import tempfile
+          import zipfile
+          from pathlib import Path, PurePosixPath
+
+          archives = sorted(Path(p) for p in glob.glob('*.zip') if Path(p).is_file())
+          if not archives:
+              raise SystemExit('No ZIP archive found in the repository root.')
+
+          MAX_FILES = 5000
+          MAX_TOTAL_SIZE = 500 * 1024 * 1024
+          repo_root = Path.cwd().resolve()
+
+          for archive in archives:
+              print(f'Processing {archive.name}')
+              with zipfile.ZipFile(archive) as zf:
+                  entries = [item for item in zf.infolist() if not item.is_dir()]
+                  if len(entries) > MAX_FILES:
+                      raise SystemExit(f'{archive.name}: too many files ({len(entries)}).')
+                  total_size = sum(item.file_size for item in entries)
+                  if total_size > MAX_TOTAL_SIZE:
+                      raise SystemExit(f'{archive.name}: expanded size exceeds 500 MiB.')
+
+                  validated = []
+                  seen = set()
+                  for item in entries:
+                      raw_name = item.filename
+                      if '\\' in raw_name:
+                          raise SystemExit(f'Unsafe Windows-style path: {raw_name!r}')
+                      rel = PurePosixPath(raw_name)
+                      if rel.is_absolute() or not rel.parts or any(part in ('', '.', '..') for part in rel.parts):
+                          raise SystemExit(f'Unsafe archive path: {raw_name!r}')
+                      if any(part.lower() in ('.git', '.github') for part in rel.parts):
+                          print(f'Skipping protected path: {raw_name}')
+                          continue
+                      mode = item.external_attr >> 16
+                      if stat.S_ISLNK(mode):
+                          raise SystemExit(f'Symbolic links are not allowed: {raw_name!r}')
+                      normalized = rel.as_posix()
+                      if normalized in seen:
+                          raise SystemExit(f'Duplicate archive path: {normalized!r}')
+                      seen.add(normalized)
+                      destination = (repo_root / Path(*rel.parts)).resolve()
+                      if destination != repo_root and repo_root not in destination.parents:
+                          raise SystemExit(f'Path escapes repository: {raw_name!r}')
+                      validated.append((item, destination))
+
+                  for item, destination in validated:
+                      destination.parent.mkdir(parents=True, exist_ok=True)
+                      with zf.open(item, 'r') as source, destination.open('wb') as target:
+                          shutil.copyfileobj(source, target)
+                      print(f'Extracted: {destination.relative_to(repo_root)}')
+
+              archive.unlink()
+              print(f'Removed uploaded archive: {archive.name}')
+          PY
+
+      - name: Commit extracted update
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "Apply uploaded ZIP update"
+            git push origin HEAD:main
+          else
+            echo "No repository changes to commit."
+          fi
+          
