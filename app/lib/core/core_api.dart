@@ -323,16 +323,28 @@ class CoreApi {
   /// core's own account requests do, with no account and the VPN off.
   /// [port] is the port the browser view was started with, which the core
   /// takes again when it can.
-  Future<String> openSignInProxy({int port = 0}) async {
+  Future<String> openSignInProxy({int port = 0, bool viaWarp = false}) async {
     final reply = await _json('POST', '/api/signin/browser/proxy', {
       'port': port,
-    });
+      'via_warp': viaWarp,
+    }, _warpWait);
     final address = reply['address'];
     if (address is! String || address.isEmpty) {
       throw const CoreApiException(0, 'no sign-in proxy address');
     }
     return address;
   }
+
+  /// Routes the form sign-in through WARP (the core starts it and waits for
+  /// its tunnel; it can take a couple of minutes). False when WARP did not
+  /// come up: the sign-in then goes directly.
+  Future<bool> openSignInWarp() async =>
+      (await _json('POST', '/api/signin/warp', null, _warpWait))['warp'] ==
+      true;
+
+  Future<void> closeSignInWarp() => _json('DELETE', '/api/signin/warp');
+
+  static const _warpWait = Duration(minutes: 3);
 
   /// The sign-in page closed: the proxy stops serving.
   Future<void> closeSignInProxy() =>

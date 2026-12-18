@@ -144,9 +144,16 @@ class _MobileShellState extends State<MobileShell> {
                 ),
               ));
     return PopScope(
-      canPop: _tab == 0,
+      // On a TV, Back on the home page minimizes the app instead of closing
+      // it: the VPN and the core keep running either way.
+      canPop: _tab == 0 && !(Platform.isAndroid && AndroidCore.isTv),
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) setState(() => _tab = 0);
+        if (didPop) return;
+        if (_tab != 0) {
+          setState(() => _tab = 0);
+        } else {
+          AndroidCore.minimize();
+        }
       },
       child: Scaffold(
         body: SafeArea(
@@ -368,6 +375,13 @@ class _SettingsListState extends State<_SettingsList> {
               SettingsSection.advanced,
               Icons.build_outlined,
               l.sectionAdvanced,
+            ),
+          // Sends the app to the background; the VPN stays up.
+          if (Platform.isAndroid)
+            row(
+              Icons.minimize_rounded,
+              'Minimize',
+              () => AndroidCore.minimize(),
             ),
           // The way back for someone whose changes broke the connection.
           (l.resetSettings, ResetSettingsTile(core: core)),

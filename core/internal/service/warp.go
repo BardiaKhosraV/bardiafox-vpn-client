@@ -108,7 +108,7 @@ func (d *Daemon) chooseWarp(on bool) error {
 // warpRoute is the upstream proxy the resolver should use: the WARP engine
 // while WARP carries the connections, else the user's own (or none).
 func warpRoute(n config.Network) (kind, address, username, password string, viaWarp bool) {
-	if (warpWanted(n) || warpOnly(n)) && warpActive.Load() {
+	if (warpWanted(n) || warpOnly(n) || signInWarp.Load()) && warpActive.Load() {
 		if addr := warp.Default.Address(); addr != "" {
 			return config.UpstreamSOCKS5, addr, "", "", true
 		}

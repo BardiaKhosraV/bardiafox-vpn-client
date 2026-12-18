@@ -66,16 +66,23 @@ func (s *dashboardServer) handleSignInProxyOpen(w http.ResponseWriter, r *http.R
 		// Port is the port the app's browser view was started with, if
 		// any; the proxy takes it again when it can.
 		Port int `json:"port"`
+		// ViaWarp sends the sign-in through WARP (a TV's default). When
+		// WARP does not come up the sign-in goes directly.
+		ViaWarp bool `json:"via_warp"`
 	}
 	if !readJSON(w, r, &in) {
 		return
+	}
+	viaWarp := false
+	if in.ViaWarp {
+		viaWarp = s.d.acquireSignInWarp(r.Context())
 	}
 	address, err := s.d.signInProxy.open(in.Port)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "starting the sign-in proxy: "+err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"address": address})
+	writeJSON(w, http.StatusOK, map[string]any{"address": address, "warp": viaWarp})
 }
 
 // handleSignInProxyClose disarms the proxy: the sign-in page closed.
@@ -85,5 +92,6 @@ func (s *dashboardServer) handleSignInProxyClose(w http.ResponseWriter, r *http.
 		return
 	}
 	s.d.signInProxy.shut()
+	s.d.releaseSignInWarp()
 	writeJSON(w, http.StatusOK, map[string]bool{"closed": true})
 }

@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'core/signin_route.dart';
+
 /// What the window's close button does.
 enum CloseAction { ask, tray, quit }
 
@@ -43,6 +45,13 @@ class AppSettings extends ChangeNotifier {
 
   /// How a new account signs in (the accounts page's row).
   SignInMethod signInMethod = SignInMethod.api;
+
+  /// Whether signing in reaches Mozilla through WARP; null until the user
+  /// chooses, when a TV uses WARP and other devices do not.
+  bool? signInViaWarp;
+
+  /// The email last signed in with, offered again (typing is hard on a TV).
+  String lastSignInEmail = '';
 
   /// When the user closed the "account running out" notice; it stays away
   /// for a day after.
@@ -223,6 +232,8 @@ class AppSettings extends ChangeNotifier {
         s.signInMethod =
             SignInMethod.values.asNameMap()[j['signin_method']] ??
             s.signInMethod;
+        if (j['signin_via_warp'] case final bool v) s.signInViaWarp = v;
+        if (j['last_signin_email'] case final String v) s.lastSignInEmail = v;
         if (j['dismissed_update'] case final String v) s.dismissedUpdate = v;
         if (j['dismissed_update_at'] case final String v) {
           s.dismissedUpdateAt = DateTime.tryParse(v);
@@ -266,7 +277,16 @@ class AppSettings extends ChangeNotifier {
     } on FormatException {
       // A broken file: defaults, rewritten on the next change.
     }
+    s._shareSignInRoute();
     return s;
+  }
+
+  /// Lets the sign-in pages read the route and remember the email without
+  /// holding the settings.
+  void _shareSignInRoute() {
+    SignInRoute.preference = signInViaWarp;
+    SignInRoute.lastEmail = lastSignInEmail;
+    SignInRoute.onEmail = (email) => update(lastSignInEmail: email);
   }
 
   void update({
@@ -274,6 +294,8 @@ class AppSettings extends ChangeNotifier {
     ThemeMode? themeMode,
     CloseAction? closeAction,
     SignInMethod? signInMethod,
+    bool? signInViaWarp,
+    String? lastSignInEmail,
     bool? firstRun,
     bool? showPublicIp,
     bool? showAppModeSwitch,
@@ -320,6 +342,9 @@ class AppSettings extends ChangeNotifier {
     this.themeMode = themeMode ?? this.themeMode;
     this.closeAction = closeAction ?? this.closeAction;
     this.signInMethod = signInMethod ?? this.signInMethod;
+    this.signInViaWarp = signInViaWarp ?? this.signInViaWarp;
+    this.lastSignInEmail = lastSignInEmail ?? this.lastSignInEmail;
+    SignInRoute.preference = this.signInViaWarp;
     notifyListeners();
     _saveTail = _saveTail.then((_) => _save());
   }
@@ -335,6 +360,8 @@ class AppSettings extends ChangeNotifier {
           'theme': themeMode.name,
           'close': closeAction.name,
           'signin_method': signInMethod.name,
+          'signin_via_warp': signInViaWarp,
+          'last_signin_email': lastSignInEmail,
           'welcome_done': !firstRun,
           'show_public_ip': showPublicIp,
           'show_app_mode_switch': showAppModeSwitch,

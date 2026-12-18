@@ -5,6 +5,7 @@ import '../app_settings.dart';
 import '../core/core_api.dart';
 import '../core/core_controller.dart';
 import '../core/models.dart';
+import '../core/signin_route.dart';
 import '../l10n/app_localizations.dart';
 import 'backup.dart';
 import 'browser_signin.dart';
@@ -77,6 +78,8 @@ class _AccountsPageState extends State<AccountsPage> {
             ],
           const SizedBox(height: 12),
           _SignInMethodRow(settings: settings),
+          const SizedBox(height: 12),
+          _SignInWarpRow(settings: settings),
           // Nothing to switch to with one account.
           if (list.length > 1) ...[
             const SizedBox(height: 12),
@@ -117,6 +120,33 @@ class _AccountsPageState extends State<AccountsPage> {
       ],
     );
   }
+}
+
+/// Whether signing in goes through WARP: on by default on a TV, off
+/// elsewhere, and the user's choice either way.
+class _SignInWarpRow extends StatelessWidget {
+  const _SignInWarpRow({required this.settings});
+
+  final AppSettings settings;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: settings,
+    builder: (context, _) => Card(
+      margin: EdgeInsets.zero,
+      clipBehavior: Clip.antiAlias,
+      child: SwitchListTile(
+        secondary: const Icon(Icons.shield_outlined),
+        title: const Text('Sign in through WARP'),
+        subtitle: const Text(
+          'Reaches Mozilla through Cloudflare WARP while you sign in. '
+          'On by default on a TV.',
+        ),
+        value: SignInRoute.viaWarp,
+        onChanged: (v) => settings.update(signInViaWarp: v),
+      ),
+    ),
+  );
 }
 
 /// Chooses which sign-in flow Add account opens.

@@ -250,6 +250,17 @@ class AndroidCore {
   /// "press" rather than "tap". Read at start ([loadMode]).
   static bool isTv = false;
 
+  /// Sends the app to the background (the VPN and the core keep running).
+  static Future<void> minimize() async {
+    try {
+      await _channel.invokeMethod<bool>('minimize');
+    } on PlatformException {
+      // Nothing to do.
+    } on MissingPluginException {
+      // Not on Android.
+    }
+  }
+
   /// Whether the notification shows the speed (CoreService.kt reads it).
   static final showSpeed = ValueNotifier<bool>(false);
 

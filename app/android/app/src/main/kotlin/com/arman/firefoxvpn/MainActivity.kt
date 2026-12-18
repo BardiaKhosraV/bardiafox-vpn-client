@@ -258,6 +258,12 @@ class MainActivity : FlutterActivity() {
                 // The phone's main processor type (arm64-v8a, armeabi-v7a, ...).
                 "abi" -> result.success(Build.SUPPORTED_ABIS.firstOrNull() ?: "")
                 "isTv" -> result.success(isTv(resources.configuration))
+                // Sends the app to the background, as Home does: the core's
+                // service keeps running and the VPN stays up.
+                "minimize" -> {
+                    moveTaskToBack(true)
+                    result.success(true)
+                }
                 "routingCountries" -> inBackground(result) { routingCountries() }
                 "openUrl" -> {
                     val url = call.argument<String>("url") ?: ""

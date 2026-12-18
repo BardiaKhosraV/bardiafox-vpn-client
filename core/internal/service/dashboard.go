@@ -232,6 +232,8 @@ func (s *dashboardServer) handler() http.Handler {
 	mux.HandleFunc("POST /api/signin/browser", s.handleSignInBrowser)
 	mux.HandleFunc("POST /api/signin/browser/proxy", s.handleSignInProxyOpen)
 	mux.HandleFunc("DELETE /api/signin/browser/proxy", s.handleSignInProxyClose)
+	mux.HandleFunc("POST /api/signin/warp", s.handleSignInWarpOpen)
+	mux.HandleFunc("DELETE /api/signin/warp", s.handleSignInWarpClose)
 	mux.HandleFunc("GET /api/signin/{id}", s.handleSignInGet)
 	mux.HandleFunc("POST /api/signin/{id}", s.handleSignInAnswer)
 	mux.HandleFunc("DELETE /api/signin/{id}", s.handleSignInCancel)

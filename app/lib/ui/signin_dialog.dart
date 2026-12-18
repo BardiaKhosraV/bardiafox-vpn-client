@@ -9,6 +9,7 @@ import '../core/android_core.dart';
 import '../core/core_api.dart';
 import '../core/core_controller.dart';
 import '../core/models.dart';
+import '../core/signin_route.dart';
 import '../l10n/app_localizations.dart';
 import 'format.dart';
 import 'widgets.dart';
@@ -50,7 +51,9 @@ class _SignInDialog extends StatefulWidget {
 }
 
 class _SignInDialogState extends State<_SignInDialog> {
-  late final _email = TextEditingController(text: widget.email);
+  late final _email = TextEditingController(
+    text: widget.email.isNotEmpty ? widget.email : SignInRoute.lastEmail,
+  );
   final _password = TextEditingController();
   final _answer = TextEditingController();
   final _form = GlobalKey<FormState>();
@@ -58,6 +61,8 @@ class _SignInDialogState extends State<_SignInDialog> {
   final _passwordFocus = FocusNode();
 
   SignInState? _state;
+  // Whether this dialog asked the core to route the sign-in through WARP.
+  bool _warpOpen = false;
   String? _error;
 
   /// A sign-in started from the form whose password Mozilla has not
@@ -83,6 +88,7 @@ class _SignInDialogState extends State<_SignInDialog> {
 
   @override
   void dispose() {
+    if (_warpOpen) _api?.closeSignInWarp().ignore();
     _poll?.cancel();
     _email.dispose();
     _password.dispose();
@@ -185,8 +191,22 @@ class _SignInDialogState extends State<_SignInDialog> {
     if (!_form.currentState!.validate()) return;
     final email = _email.text.trim();
     final password = _password.text;
+    SignInRoute.remember(email);
     _formProblem = '';
     _send((api) async {
+      // WARP first (a TV's default; the setting is on the Accounts page):
+      // the core waits for its tunnel, and falls back to a direct sign-in
+      // when it does not come up. Asked once for the dialog.
+      if (SignInRoute.viaWarp && !_warpOpen) {
+        _warpOpen = true;
+        try {
+          await api.openSignInWarp();
+        } on CoreApiException {
+          // Directly then.
+        } on CoreUnavailable {
+          // Directly then.
+        }
+      }
       final started = await api.startSignIn(email, password);
       // Marks the sign-in as the form's, for _follow.
       _checking = started;

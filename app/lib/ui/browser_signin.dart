@@ -11,6 +11,7 @@ import '../app_settings.dart';
 import '../core/android_core.dart';
 import '../core/core_api.dart';
 import '../core/core_controller.dart';
+import '../core/signin_route.dart';
 import '../desktop/desktop_bridge.dart';
 import '../l10n/app_localizations.dart';
 import 'signin_dialog.dart';
@@ -36,6 +37,7 @@ Future<void> startAddAccount(
   AppSettings settings, {
   String email = '',
 }) async {
+  if (email.isEmpty) email = SignInRoute.lastEmail;
   if (settings.signInMethod == SignInMethod.browser && browserSignInSupported) {
     await _openBrowserSignIn(
       Navigator.of(context, rootNavigator: true),
@@ -61,12 +63,15 @@ Future<void> _openBrowserSignIn(
 /// accounts.firefox.com reports the signed-in session over its WebChannel
 /// (the fxaccounts:login message), which carries the session token the
 /// core exchanges for the account's tokens.
-String _loginUrl(String email) => Uri.https('accounts.firefox.com', '/', {
-  'context': 'fx_desktop_v3',
-  'service': 'sync',
-  'action': 'email',
-  if (email.isNotEmpty) 'email': email,
-}).toString();
+String _loginUrl(String email) {
+  if (email.isEmpty) email = SignInRoute.lastEmail;
+  return Uri.https('accounts.firefox.com', '/', {
+    'context': 'fx_desktop_v3',
+    'service': 'sync',
+    'action': 'email',
+    if (email.isNotEmpty) 'email': email,
+  }).toString();
+}
 
 /// A Firefox user agent: accounts.firefox.com only speaks its WebChannel
 /// to what looks like Firefox.
@@ -271,7 +276,10 @@ class _BrowserSignInPageState extends State<BrowserSignInPage> {
     final api = widget.core.api;
     if (api == null) return null;
     try {
-      final address = await api.openSignInProxy(port: _windowsProxyPort);
+      final address = await api.openSignInProxy(
+        port: _windowsProxyPort,
+        viaWarp: SignInRoute.viaWarp,
+      );
       if (!mounted) {
         // Closed meanwhile: dispose did not know to close it.
         api.closeSignInProxy().ignore();
@@ -371,6 +379,7 @@ class _BrowserSignInPageState extends State<BrowserSignInPage> {
   Future<void> _gotSession(String email, String sessionToken) async {
     final api = widget.core.api;
     final address = email.isNotEmpty ? email : widget.email;
+    if (address.isNotEmpty) SignInRoute.remember(address);
     if (api == null || address.isEmpty) {
       setState(() => _error = AppLocalizations.of(context).signInFailed);
       return;
