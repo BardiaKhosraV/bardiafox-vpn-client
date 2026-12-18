@@ -326,7 +326,7 @@ class CoreApi {
   Future<String> openSignInProxy({int port = 0, bool viaWarp = false}) async {
     final reply = await _json('POST', '/api/signin/browser/proxy', {
       'port': port,
-      'via_warp': viaWarp,
+            if (viaWarp) 'via_warp': true,
     }, _warpWait);
     final address = reply['address'];
     if (address is! String || address.isEmpty) {
