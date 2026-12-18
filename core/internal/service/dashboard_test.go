@@ -748,12 +748,12 @@ func TestSignInProxyOnlyForTheApp(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("open: %d %s", rec.Code, rec.Body)
 	}
-	first := decodeBody[map[string]string](t, rec)["address"]
+	first, _ := decodeBody[map[string]any](t, rec)["address"].(string)
 	if !strings.HasPrefix(first, "127.0.0.1:") {
 		t.Fatalf("address %q, want loopback", first)
 	}
 	// Opened again (the page shown again): the same proxy.
-	if again := decodeBody[map[string]string](t, call(http.MethodPost, d.localToken))["address"]; again != first {
+	if again, _ := decodeBody[map[string]any](t, call(http.MethodPost, d.localToken))["address"].(string); again != first {
 		t.Fatalf("second open gave %q, want %q", again, first)
 	}
 	if rec := call(http.MethodDelete, d.localToken); rec.Code != http.StatusOK {
