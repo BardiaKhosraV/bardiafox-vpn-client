@@ -121,16 +121,25 @@ $wasOn = $false
 if ($running) {
     try { $wasOn = (Invoke-Core GET /status).state.phase -notin 'off', '' } catch {}
     # The app first: its core sees the end of its standard input, restores
-    # the system proxy, and exits.
-    $running | Where-Object { $_.Path -in $appExes } | ForEach-Object { Stop-Process -Id $_.Id -Force }
-    $deadline = (Get-Date).AddSeconds(10)
-    while ((Get-Installed) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 200 }
-    $left = @(Get-Installed)
-    if ($left) {
-        Write-Warning "Still running after 10 s, stopped by id: $($left.Id -join ', ')"
-        $left | ForEach-Object { Stop-Process -Id $_.Id -Force }
-        Start-Sleep -Milliseconds 500
+    # the system proxy, and exits. A copy of the app opened meanwhile (by
+    # hand, as the window went away) is closed too, after a moment's look:
+    # left running, it raced the restarted app for the core, moved the
+    # core's API port, and waited on a core that no longer answered there.
+    for ($round = 0; $round -lt 3; $round++) {
+        Get-Installed | Where-Object { $_.Path -in $appExes } | ForEach-Object { Stop-Process -Id $_.Id -Force }
+        $deadline = (Get-Date).AddSeconds(10)
+        while ((Get-Installed) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 200 }
+        $left = @(Get-Installed)
+        if ($left) {
+            Write-Warning "Still running after 10 s, stopped by id: $($left.Id -join ', ')"
+            $left | ForEach-Object { Stop-Process -Id $_.Id -Force }
+            Start-Sleep -Milliseconds 500
+        }
+        Start-Sleep -Seconds 2
+        if (-not (Get-Installed)) { break }
+        Write-Warning 'The app was opened again while it was being closed; closing it again'
     }
+    if (Get-Installed) { throw 'The app keeps opening again; close it and run this again' }
 }
 
 # Files replaced; extra files and user-data stay. Robocopy retries a file

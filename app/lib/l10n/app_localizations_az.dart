@@ -202,6 +202,9 @@ class AppLocalizationsAz extends AppLocalizations {
   String get statusNeedsSignIn => 'Giriş lazımdır';
 
   @override
+  String get statusRefused => 'Rədd edildi';
+
+  @override
   String get statusReserved => 'Ehtiyatda';
 
   @override
@@ -258,7 +261,7 @@ class AppLocalizationsAz extends AppLocalizations {
 
   @override
   String get reasonNotEntitled =>
-      'Mozilla bu hesabı qəbul etmədi; sonra yenidən cəhd ediləcək.';
+      'Mozilla bu hesabı qəbul etmədi. Ona yenidən daxil olun; yenə qəbul edilməsə, Mozilla bu hesaba VPN vermir (adətən müvəqqəti e-poçtlu hesablar), başqa hesab əlavə edin.';
 
   @override
   String get more => 'Daha çox';
@@ -706,7 +709,19 @@ class AppLocalizationsAz extends AppLocalizations {
 
   @override
   String get noLocationAnswered =>
-      'Serverlər bu internetdə bloklanıb. Əsas səhifədə qoşulma düyməsinə basın; tətbiq bloku keçməyin yolunu özü tapacaq. Sonra yenidən yoxlayın.';
+      'Heç bir server cavab vermədi; serverlər bu internetdə bloklanıb. Tətbiqin onun vasitəsilə yoxlaması üçün ayarlarda WARP-ı yandırın.';
+
+  @override
+  String get noLocationAnsweredWarp =>
+      'Heç bir server cavab vermədi, hətta WARP vasitəsilə də. Başqa internet sınayın.';
+
+  @override
+  String get noLocationAnsweredPlain =>
+      'Heç bir server cavab vermədi. Başqa internet sınayın.';
+
+  @override
+  String get noLocationAnsweredWarpLater =>
+      'Heç bir server cavab vermədi. WARP hələ yol axtarır; bir az sonra yenidən sınayın.';
 
   @override
   String get dataUsage => 'Məlumat istifadəsi';
@@ -941,7 +956,7 @@ class AppLocalizationsAz extends AppLocalizations {
 
   @override
   String get directRulesHint =>
-      'Bu siyahıdakı saytlar və ünvanlar VPN olmadan, birbaşa öz internetinizlə açılır. Seçdiyiniz ölkənin qaydaları artıq buradadır: sətir əlavə edə, dəyişə və ya silə bilərsiniz. Başqa ölkə seçmək onları həmin ölkənin qaydaları ilə əvəz edir.';
+      'Bu siyahıdakı saytlar və ünvanlar VPN olmadan, birbaşa öz internetinizlə açılır.';
 
   @override
   String get restoreRegionRules => 'Ölkə qaydalarını bərpa et';
@@ -951,7 +966,14 @@ class AppLocalizationsAz extends AppLocalizations {
 
   @override
   String get blockRulesHint =>
-      'Bu siyahıdakı saytlar və ünvanlar ümumiyyətlə açılmır — nə birbaşa, nə də VPN ilə: reklamlar və ya heç vaxt açılmasını istəmədiyiniz saytlar üçün.';
+      'Bu siyahıdakı saytlar və ünvanlar bloklanır: məsələn, reklamlar və ya heç vaxt açılmasını istəmədiyiniz saytlar.';
+
+  @override
+  String get proxyRules => 'Həmişə proksi ilə';
+
+  @override
+  String get proxyRulesHint =>
+      'Bu siyahıdakı saytlar və ünvanlar həmişə proksi ilə gedir, hətta Birbaşa və ya Blok siyahısında da olsalar.';
 
   @override
   String get rulesTitle => 'Qaydalar';
@@ -964,6 +986,22 @@ class AppLocalizationsAz extends AppLocalizations {
 
   @override
   String get routingLists => 'Geo faylları';
+
+  @override
+  String routingMissingTags(String rules) {
+    return 'Siyahılarda belə teq olmadığı üçün kənarda qaldı: $rules. Başqa siyahı mənbəyində ola bilər.';
+  }
+
+  @override
+  String get listSourceNoIranTitle => 'Bu siyahılar İran üçün natamamdır';
+
+  @override
+  String listSourceNoIran(String source, String better) {
+    return '$source İran saytlarının siyahısına malik deyil, ona görə onlar VPN ilə gedir. İran üçün $better daha yaxşıdır.';
+  }
+
+  @override
+  String get listSourceNoIranConfirm => 'Yenə də istifadə et';
 
   @override
   String get listSource => 'Siyahı mənbəyi';
@@ -1262,6 +1300,16 @@ class AppLocalizationsAz extends AppLocalizations {
   }
 
   @override
+  String updateDenied(String version) {
+    return 'Sistem tətbiqə fayllarını dəyişməyə icazə vermədi, ona görə $version versiyası quraşdırılmadı. Onu endirib əllə quraşdırın.';
+  }
+
+  @override
+  String updateDeniedMac(String version) {
+    return 'macOS tətbiqin özünü $version versiyasına yeniləməsinə icazə vermədi. System Settings › Privacy & Security › App Management bölməsində Arman VPN-ə icazə verin və ya yeni versiyanı endirin.';
+  }
+
+  @override
   String get repoNotSet => 'GitHub repozitoriyası hələ təyin edilməyib.';
 
   @override
@@ -1492,8 +1540,23 @@ class AppLocalizationsAz extends AppLocalizations {
   String get modeSelectedAppsHint => 'Yalnız seçilmiş tətbiqlər';
 
   @override
-  String selectedAppsCount(String count) {
-    return 'Seçilmiş tətbiqlər  $count';
+  String selectedAppsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'VPN ilə $count tətbiq',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String bypassAppsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Birbaşa $count tətbiq',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -1745,13 +1808,13 @@ class AppLocalizationsAz extends AppLocalizations {
   String get programFiles => 'Proqramlar';
 
   @override
-  String get tunProgramAll => 'Bütün trafik';
+  String get tunProgramAll => 'Bütün trafik birbaşa';
 
   @override
   String get tunProgramAllHint => 'Bütün proqram birbaşa qoşulur.';
 
   @override
-  String get tunProgramUdp => 'Yalnız UDP';
+  String get tunProgramUdp => 'Yalnız UDP birbaşa';
 
   @override
   String get tunProgramUdpHint =>
@@ -1763,6 +1826,16 @@ class AppLocalizationsAz extends AppLocalizations {
   @override
   String udpNoticeBody(String program) {
     return '$program proqramının UDP trafiki VPN-dən keçmir.';
+  }
+
+  @override
+  String upstreamLoopBody(String address) {
+    return 'Yuxarı proksi $address bu kompüterdədir, amma onun proqramı tapılmadı. Onu “VPN-siz proqramlar” siyahısına əlavə edin (Ayarlar, TUN), yoxsa bağlantıları yenidən VPN-ə qayıdır.';
+  }
+
+  @override
+  String upstreamLoopBodyMac(String address) {
+    return 'Yuxarı proksi $address bu kompüterdədir və TUN rejimində bağlantıları yenidən VPN-ə qayıdır. Sistem proksi rejimindən və ya başqa cihazdakı proksidən istifadə edin.';
   }
 
   @override
@@ -1917,6 +1990,84 @@ class AppLocalizationsAz extends AppLocalizations {
 
   @override
   String get warpOnlyConfirm => 'Aç';
+
+  @override
+  String get warpAdvanced => 'WARP ayarları';
+
+  @override
+  String get warpSni => 'SNI';
+
+  @override
+  String get warpSniInvalid => 'chatgpt.com kimi domen daxil edin';
+
+  @override
+  String get warpEndpoint => 'Endpoint';
+
+  @override
+  String get warpEndpointInvalid =>
+      '162.159.198.1:443 kimi IP və port daxil edin';
+
+  @override
+  String get warpWay => 'Fragment';
+
+  @override
+  String get warpSniSuggested => 'Təklif olunan adlar';
+
+  @override
+  String get warpSniInUse => 'indi istifadədə';
+
+  @override
+  String get warpScan => 'Scan mode';
+
+  @override
+  String get warpMtu => 'MTU';
+
+  @override
+  String get warpMtuInvalid => '576-dan 1500-ə qədər rəqəm';
+
+  @override
+  String get warpFingerprint => 'TLS fingerprint';
+
+  @override
+  String get warpTransport => 'Transport';
+
+  @override
+  String get warpNoize => 'Obfuscation profile';
+
+  @override
+  String get warpNoizeH3Only => 'Yalnız HTTP/3 ilə';
+
+  @override
+  String get warpServices => 'WARP ilə gedən tətbiqlər';
+
+  @override
+  String get warpServicesHint =>
+      'Burada seçdiyiniz və ya əlavə etdiyiniz hər şey Mozilla əvəzinə WARP ilə gedir. WARP qoşulu deyilsə, Mozilla ilə gedir.';
+
+  @override
+  String get serviceTelegram => 'Telegram';
+
+  @override
+  String get serviceInstagram => 'Instagram';
+
+  @override
+  String get serviceWhatsapp => 'WhatsApp';
+
+  @override
+  String get serviceYoutube => 'YouTube';
+
+  @override
+  String get warpRules => 'Digər saytlar';
+
+  @override
+  String get warpRulesHint => 'Domenlər və ya IP-lər, hər sətirdə biri';
+
+  @override
+  String get warpOtherPorts => 'Mozilla-nın dəstəkləmədiyi portlar';
+
+  @override
+  String get warpOtherPortsHint =>
+      'Bu portlardakı TCP və UDP trafiki WARP ilə gedir.';
 
   @override
   String get failWarp => 'WARP qoşulma yolu axtarır. Zəhmət olmasa gözləyin.';

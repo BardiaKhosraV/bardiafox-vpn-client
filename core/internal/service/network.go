@@ -91,6 +91,13 @@ func configureAPIRelay(n config.Network) error {
 		warpActive.Store(false)
 		warp.Default.Stop()
 	}
+	if warp.Default.SetOptions(warpOptions(n)) && warp.Default.Address() != "" {
+		// Its settings made by hand changed: the engine starts again with
+		// them when a connection next needs it.
+		logx.Info("WARP: its settings changed; starting it again")
+		warpActive.Store(false)
+		warp.Default.Stop()
+	}
 	proxyKind, proxyAddress, username, password, viaWarp := warpRoute(n)
 	if err := resolver.SetUpstreamProxy(proxyKind, proxyAddress, username, password); err != nil {
 		return err

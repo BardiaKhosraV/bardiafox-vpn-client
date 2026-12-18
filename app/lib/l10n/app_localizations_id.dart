@@ -202,6 +202,9 @@ class AppLocalizationsId extends AppLocalizations {
   String get statusNeedsSignIn => 'Perlu masuk';
 
   @override
+  String get statusRefused => 'Ditolak';
+
+  @override
   String get statusReserved => 'Cadangan';
 
   @override
@@ -257,7 +260,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get reasonNotEntitled =>
-      'Mozilla menolak akun ini; akan dicoba lagi nanti.';
+      'Mozilla menolak akun ini. Masuk lagi ke akun ini; jika ditolak lagi, Mozilla tidak memberi VPN untuk akun ini (sering akun dengan email sementara), jadi tambahkan akun lain.';
 
   @override
   String get more => 'Lainnya';
@@ -705,7 +708,19 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get noLocationAnswered =>
-      'Server diblokir di internet ini. Tekan tombol sambung di halaman utama; aplikasi akan menemukan sendiri jalan untuk melewati blokir. Lalu uji lagi.';
+      'Tidak ada server yang menjawab; server diblokir di internet ini. Aktifkan WARP di Pengaturan agar aplikasi menguji lewat WARP.';
+
+  @override
+  String get noLocationAnsweredWarp =>
+      'Tidak ada server yang menjawab, bahkan lewat WARP. Coba internet lain.';
+
+  @override
+  String get noLocationAnsweredPlain =>
+      'Tidak ada server yang menjawab. Coba internet lain.';
+
+  @override
+  String get noLocationAnsweredWarpLater =>
+      'Tidak ada server yang menjawab. WARP masih mencari jalan; uji lagi sebentar lagi.';
 
   @override
   String get dataUsage => 'Penggunaan data';
@@ -940,7 +955,7 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get directRulesHint =>
-      'Situs dan alamat dalam daftar ini dibuka tanpa VPN, langsung lewat internet Anda sendiri. Aturan negara yang dipilih sudah ada di sini: tambah, ubah, atau hapus baris. Memilih negara lain menggantinya dengan aturan negara itu.';
+      'Situs dan alamat di daftar ini dibuka tanpa VPN, langsung lewat internet Anda sendiri.';
 
   @override
   String get restoreRegionRules => 'Pulihkan aturan negara';
@@ -950,7 +965,14 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get blockRulesHint =>
-      'Situs dan alamat dalam daftar ini tidak bisa dibuka sama sekali, baik langsung maupun lewat VPN: untuk iklan atau situs yang tidak pernah ingin Anda buka.';
+      'Situs dan alamat di daftar ini diblokir: misalnya iklan, atau situs yang tidak pernah ingin Anda buka.';
+
+  @override
+  String get proxyRules => 'Selalu lewat proxy';
+
+  @override
+  String get proxyRulesHint =>
+      'Situs dan alamat di daftar ini selalu lewat proxy, meski juga ada di daftar Langsung atau Blokir.';
 
   @override
   String get rulesTitle => 'Aturan';
@@ -963,6 +985,22 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get routingLists => 'File geo';
+
+  @override
+  String routingMissingTags(String rules) {
+    return 'Dilewati karena daftar tidak punya tag tersebut: $rules. Sumber daftar lain mungkin punya.';
+  }
+
+  @override
+  String get listSourceNoIranTitle => 'Daftar ini tidak lengkap untuk Iran';
+
+  @override
+  String listSourceNoIran(String source, String better) {
+    return '$source tidak punya daftar situs Iran, jadi situs itu lewat VPN. Untuk Iran, $better lebih baik.';
+  }
+
+  @override
+  String get listSourceNoIranConfirm => 'Tetap pakai';
 
   @override
   String get listSource => 'Sumber daftar';
@@ -1261,6 +1299,16 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
+  String updateDenied(String version) {
+    return 'Sistem tidak mengizinkan aplikasi mengganti berkasnya, jadi versi $version tidak terpasang. Unduh dan pasang secara manual.';
+  }
+
+  @override
+  String updateDeniedMac(String version) {
+    return 'macOS tidak mengizinkan aplikasi memperbarui dirinya ke versi $version. Izinkan Arman VPN di System Settings › Privacy & Security › App Management, atau unduh versi baru.';
+  }
+
+  @override
   String get repoNotSet => 'Repositori GitHub belum diatur.';
 
   @override
@@ -1492,8 +1540,23 @@ class AppLocalizationsId extends AppLocalizations {
   String get modeSelectedAppsHint => 'Hanya aplikasi terpilih';
 
   @override
-  String selectedAppsCount(String count) {
-    return 'Aplikasi terpilih  $count';
+  String selectedAppsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count aplikasi lewat VPN',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String bypassAppsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count aplikasi langsung',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -1742,13 +1805,13 @@ class AppLocalizationsId extends AppLocalizations {
   String get programFiles => 'Program';
 
   @override
-  String get tunProgramAll => 'Semua lalu lintas';
+  String get tunProgramAll => 'Semua lalu lintas langsung';
 
   @override
   String get tunProgramAllHint => 'Seluruh program terhubung langsung.';
 
   @override
-  String get tunProgramUdp => 'Hanya UDP';
+  String get tunProgramUdp => 'Hanya UDP langsung';
 
   @override
   String get tunProgramUdpHint =>
@@ -1760,6 +1823,16 @@ class AppLocalizationsId extends AppLocalizations {
   @override
   String udpNoticeBody(String program) {
     return 'Lalu lintas UDP $program tidak lewat VPN.';
+  }
+
+  @override
+  String upstreamLoopBody(String address) {
+    return 'Proxy upstream $address ada di komputer ini, tetapi programnya tidak ditemukan. Tambahkan ke “Program yang melewati VPN” (Pengaturan, TUN), atau koneksinya kembali berputar ke VPN.';
+  }
+
+  @override
+  String upstreamLoopBodyMac(String address) {
+    return 'Proxy upstream $address ada di komputer ini, dan dalam mode TUN koneksinya kembali berputar ke VPN. Gunakan mode proxy sistem, atau proxy di perangkat lain.';
   }
 
   @override
@@ -1915,6 +1988,84 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get warpOnlyConfirm => 'Nyalakan';
+
+  @override
+  String get warpAdvanced => 'Pengaturan WARP';
+
+  @override
+  String get warpSni => 'SNI';
+
+  @override
+  String get warpSniInvalid => 'Masukkan domain seperti chatgpt.com';
+
+  @override
+  String get warpEndpoint => 'Endpoint';
+
+  @override
+  String get warpEndpointInvalid =>
+      'Masukkan IP dan port seperti 162.159.198.1:443';
+
+  @override
+  String get warpWay => 'Fragment';
+
+  @override
+  String get warpSniSuggested => 'Nama yang disarankan';
+
+  @override
+  String get warpSniInUse => 'sedang dipakai';
+
+  @override
+  String get warpScan => 'Scan mode';
+
+  @override
+  String get warpMtu => 'MTU';
+
+  @override
+  String get warpMtuInvalid => 'Angka dari 576 sampai 1500';
+
+  @override
+  String get warpFingerprint => 'TLS fingerprint';
+
+  @override
+  String get warpTransport => 'Transport';
+
+  @override
+  String get warpNoize => 'Obfuscation profile';
+
+  @override
+  String get warpNoizeH3Only => 'Hanya dengan HTTP/3';
+
+  @override
+  String get warpServices => 'Aplikasi lewat WARP';
+
+  @override
+  String get warpServicesHint =>
+      'Apa pun yang Anda pilih atau tambahkan di sini lewat WARP, bukan Mozilla. Jika WARP tidak terhubung, lewat Mozilla.';
+
+  @override
+  String get serviceTelegram => 'Telegram';
+
+  @override
+  String get serviceInstagram => 'Instagram';
+
+  @override
+  String get serviceWhatsapp => 'WhatsApp';
+
+  @override
+  String get serviceYoutube => 'YouTube';
+
+  @override
+  String get warpRules => 'Situs lain';
+
+  @override
+  String get warpRulesHint => 'Domain atau IP, satu per baris';
+
+  @override
+  String get warpOtherPorts => 'Port yang tidak didukung Mozilla';
+
+  @override
+  String get warpOtherPortsHint =>
+      'Lalu lintas TCP dan UDP di port ini lewat WARP.';
 
   @override
   String get failWarp => 'WARP sedang mencari jalur koneksi. Harap tunggu.';

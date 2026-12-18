@@ -41,10 +41,36 @@ String get updateServer =>
       '',
     );
 
-/// The Linux archive's name part for the processor in Dart's
-/// [platformVersion] ("... on "linux_arm64"").
-String linuxName(String platformVersion) =>
-    'Linux-${platformVersion.contains('arm64') ? 'arm64' : 'amd64'}.tar.gz';
+/// The name part of the Linux file for the processor in Dart's
+/// [platformVersion] ("... on "linux_arm64"") and the [packaging] (see
+/// archiveKey; without one, this copy's): the tar.gz, the AppImage, the
+/// .deb, or the .rpm, each with its processor named as its family names it.
+String linuxName(String platformVersion, {String? packaging}) {
+  final arm = platformVersion.contains('arm64');
+  final debian = arm ? 'arm64' : 'amd64', other = arm ? 'aarch64' : 'x86_64';
+  return switch (packaging ?? linuxPackaging ?? '') {
+    'appimage' => 'Linux-$other.AppImage',
+    'deb' => 'Linux-$debian.deb',
+    'rpm' => 'Linux-$other.rpm',
+    _ => 'Linux-$debian.tar.gz',
+  };
+}
+
+/// The Linux packaging prefixes of the manifest's download keys.
+const linuxPackagings = ['appimage', 'deb', 'rpm'];
+
+/// The file of [downloads] that this copy of [os]'s app takes; on Linux the
+/// tar.gz when the release has none of this copy's packaging, which tells
+/// that the release is there all the same (the Download button then opens
+/// its page). [packaging] as archiveKey's.
+T? ownDownload<T>(
+  Map<String, T> downloads,
+  String os,
+  String platformVersion, {
+  String? packaging,
+}) =>
+    downloads[archiveKey(os, platformVersion, packaging: packaging)] ??
+    downloads[archiveKey(os, platformVersion, packaging: '')];
 
 /// The name part of the release file that [os]'s app installs or downloads
 /// (`Arman-VPN-<version>-<part>`); a release that has it was built for
@@ -128,7 +154,7 @@ Future<Release?> checkForUpdate({
     final release = metadata.release;
     if (!newerVersion(release.version, current)) return null;
     if (release.downloads.isNotEmpty) {
-      final asset = release.downloads[archiveKey(system, Platform.version)];
+      final asset = ownDownload(release.downloads, system, Platform.version);
       if (asset == null) {
         throw const FormatException('No update package for this system');
       }
@@ -142,7 +168,7 @@ Future<Release?> checkForUpdate({
         ? 'https://github.com/$repo/releases'
         : '$srv/releases';
     final part = releaseFilePart(system);
-    final file = part == null ? 'SHA256SUMS.txt' : 'Arman-VPN-$wanted-$part';
+    final file = part == null ? 'SHA256SUMS.txt' : 'Arman-VPN-$part';
     if (!await _published(client, '$releases/download/v$wanted/$file')) {
       throw HttpException('version $wanted is not published yet');
     }
@@ -191,7 +217,9 @@ Future<({Release release, List<Announcement> announcements})?> _updateMetadata(
       );
       return release != null && release.downloads.isNotEmpty
           ? (
-              release: release,
+              release: release.withMirrors(
+                downloadMirrors(json['download_mirrors']),
+              ),
               announcements: parseAnnouncements(json['announcements']),
             )
           : null;
@@ -264,7 +292,14 @@ Future<Release?> _latestRelease(
         for (final arch in ['universal', 'arm64-v8a', 'armeabi-v7a', 'x86_64'])
           arch: 'Android-$arch.apk',
       },
-      'linux' => {'amd64': 'Linux-amd64.tar.gz', 'arm64': 'Linux-arm64.tar.gz'},
+      'linux' => {
+        for (final pv in ['linux_x64', 'linux_arm64'])
+          for (final kind in ['', ...linuxPackagings])
+            archiveKey('linux', pv, packaging: kind): linuxName(
+              pv,
+              packaging: kind,
+            ),
+      },
       'macos' => {'archive': 'macOS.tar.gz', 'installer': 'macOS.dmg'},
       _ => <String, String>{},
     };
@@ -285,7 +320,7 @@ Future<Release?> _latestRelease(
       'downloads': downloads,
     });
     if (release == null ||
-        !release.downloads.containsKey(archiveKey(system, Platform.version))) {
+        ownDownload(release.downloads, system, Platform.version) == null) {
       throw const FormatException(
         'The release has no signed update package for this system',
       );

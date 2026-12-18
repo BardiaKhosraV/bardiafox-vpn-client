@@ -204,6 +204,9 @@ class AppLocalizationsFr extends AppLocalizations {
   String get statusNeedsSignIn => 'Reconnexion requise';
 
   @override
+  String get statusRefused => 'Refusé';
+
+  @override
   String get statusReserved => 'Réservé';
 
   @override
@@ -260,7 +263,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get reasonNotEntitled =>
-      'Mozilla a refusé ce compte ; nouvel essai plus tard.';
+      'Mozilla a refusé ce compte. Reconnectez-vous à ce compte ; s\'il est de nouveau refusé, Mozilla ne donne pas le VPN à ce compte (souvent un compte avec une adresse temporaire) : ajoutez un autre compte.';
 
   @override
   String get more => 'Plus';
@@ -712,7 +715,19 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get noLocationAnswered =>
-      'Les serveurs sont bloqués sur cet accès à Internet. Appuyez sur le bouton de connexion de la page d\'accueil ; l\'application trouve elle-même un moyen de contourner le blocage. Puis testez à nouveau.';
+      'Aucun serveur n\'a répondu ; les serveurs sont bloqués sur cet accès à Internet. Activez WARP dans les Paramètres pour que l\'application teste à travers lui.';
+
+  @override
+  String get noLocationAnsweredWarp =>
+      'Aucun serveur n\'a répondu, même à travers WARP. Essayez une autre connexion Internet.';
+
+  @override
+  String get noLocationAnsweredPlain =>
+      'Aucun serveur n\'a répondu. Essayez une autre connexion Internet.';
+
+  @override
+  String get noLocationAnsweredWarpLater =>
+      'Aucun serveur n\'a répondu. WARP cherche encore un chemin ; refaites le test dans un instant.';
 
   @override
   String get dataUsage => 'Consommation de données';
@@ -949,7 +964,7 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get directRulesHint =>
-      'Les sites et adresses de cette liste s’ouvrent sans le VPN, directement par votre propre connexion. Les règles du pays choisi y sont déjà : ajoutez, modifiez ou supprimez des lignes. Choisir un autre pays les remplace par les siennes.';
+      'Les sites et adresses de cette liste s\'ouvrent sans le VPN, directement par votre propre connexion.';
 
   @override
   String get restoreRegionRules => 'Rétablir les règles du pays';
@@ -959,7 +974,14 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get blockRulesHint =>
-      'Les sites et adresses de cette liste ne s’ouvrent pas du tout, ni directement ni par le VPN : pour les publicités ou les sites que vous ne voulez jamais ouvrir.';
+      'Les sites et adresses de cette liste sont bloqués : par exemple les publicités, ou des sites que vous ne voulez jamais ouvrir.';
+
+  @override
+  String get proxyRules => 'Toujours par le proxy';
+
+  @override
+  String get proxyRulesHint =>
+      'Les sites et adresses de cette liste passent toujours par le proxy, même s\'ils figurent aussi dans la liste Direct ou Bloquer.';
 
   @override
   String get rulesTitle => 'Règles';
@@ -972,6 +994,23 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get routingLists => 'Fichiers Geo';
+
+  @override
+  String routingMissingTags(String rules) {
+    return 'Ignorées, car les listes n\'ont pas cette étiquette : $rules. Une autre source de listes peut l\'avoir.';
+  }
+
+  @override
+  String get listSourceNoIranTitle =>
+      'Ces listes sont incomplètes pour l\'Iran';
+
+  @override
+  String listSourceNoIran(String source, String better) {
+    return '$source n\'a pas la liste des sites d\'Iran : ils passent donc par le VPN. Pour l\'Iran, $better est meilleur.';
+  }
+
+  @override
+  String get listSourceNoIranConfirm => 'Utiliser quand même';
 
   @override
   String get listSource => 'Source des listes';
@@ -1270,6 +1309,16 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
+  String updateDenied(String version) {
+    return 'Le système n\'a pas laissé l\'application remplacer ses fichiers : la version $version n\'a pas été installée. Téléchargez-la et installez-la vous-même.';
+  }
+
+  @override
+  String updateDeniedMac(String version) {
+    return 'macOS n\'a pas laissé l\'application se mettre à jour vers la version $version. Autorisez Arman VPN dans System Settings › Privacy & Security › App Management, ou téléchargez la nouvelle version.';
+  }
+
+  @override
   String get repoNotSet => 'Le dépôt GitHub n\'est pas encore défini.';
 
   @override
@@ -1505,8 +1554,25 @@ class AppLocalizationsFr extends AppLocalizations {
   String get modeSelectedAppsHint => 'Seulement les apps sélectionnées';
 
   @override
-  String selectedAppsCount(String count) {
-    return 'Apps sélectionnées  $count';
+  String selectedAppsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count apps via le VPN',
+      one: '1 app via le VPN',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String bypassAppsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count apps en direct',
+      one: '1 app en direct',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -1759,13 +1825,13 @@ class AppLocalizationsFr extends AppLocalizations {
   String get programFiles => 'Programmes';
 
   @override
-  String get tunProgramAll => 'Tout le trafic';
+  String get tunProgramAll => 'Tout le trafic en direct';
 
   @override
   String get tunProgramAllHint => 'Tout le programme se connecte directement.';
 
   @override
-  String get tunProgramUdp => 'UDP uniquement';
+  String get tunProgramUdp => 'Seul l\'UDP en direct';
 
   @override
   String get tunProgramUdpHint =>
@@ -1777,6 +1843,16 @@ class AppLocalizationsFr extends AppLocalizations {
   @override
   String udpNoticeBody(String program) {
     return 'Le trafic UDP de $program ne passe pas par le VPN.';
+  }
+
+  @override
+  String upstreamLoopBody(String address) {
+    return 'Le proxy amont $address est sur cet ordinateur, mais son programme est introuvable. Ajoutez-le aux « Programmes hors VPN » (Paramètres, TUN), sinon ses connexions reviennent en boucle dans le VPN.';
+  }
+
+  @override
+  String upstreamLoopBodyMac(String address) {
+    return 'Le proxy amont $address est sur cet ordinateur et, en mode TUN, ses connexions reviennent en boucle dans le VPN. Utilisez le mode proxy système, ou un proxy sur un autre appareil.';
   }
 
   @override
@@ -1932,6 +2008,84 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get warpOnlyConfirm => 'Activer';
+
+  @override
+  String get warpAdvanced => 'Réglages de WARP';
+
+  @override
+  String get warpSni => 'SNI';
+
+  @override
+  String get warpSniInvalid => 'Saisissez un domaine tel que chatgpt.com';
+
+  @override
+  String get warpEndpoint => 'Endpoint';
+
+  @override
+  String get warpEndpointInvalid =>
+      'Saisissez une IP et un port tels que 162.159.198.1:443';
+
+  @override
+  String get warpWay => 'Fragment';
+
+  @override
+  String get warpSniSuggested => 'Noms suggérés';
+
+  @override
+  String get warpSniInUse => 'utilisé maintenant';
+
+  @override
+  String get warpScan => 'Scan mode';
+
+  @override
+  String get warpMtu => 'MTU';
+
+  @override
+  String get warpMtuInvalid => 'Un nombre de 576 à 1500';
+
+  @override
+  String get warpFingerprint => 'TLS fingerprint';
+
+  @override
+  String get warpTransport => 'Transport';
+
+  @override
+  String get warpNoize => 'Obfuscation profile';
+
+  @override
+  String get warpNoizeH3Only => 'Avec HTTP/3 seulement';
+
+  @override
+  String get warpServices => 'Applis via WARP';
+
+  @override
+  String get warpServicesHint =>
+      'Tout ce que vous choisissez ou ajoutez ici passe par WARP au lieu de Mozilla. Si WARP n\'est pas connecté, cela passe par Mozilla.';
+
+  @override
+  String get serviceTelegram => 'Telegram';
+
+  @override
+  String get serviceInstagram => 'Instagram';
+
+  @override
+  String get serviceWhatsapp => 'WhatsApp';
+
+  @override
+  String get serviceYoutube => 'YouTube';
+
+  @override
+  String get warpRules => 'Autres sites';
+
+  @override
+  String get warpRulesHint => 'Domaines ou IP, un par ligne';
+
+  @override
+  String get warpOtherPorts => 'Ports que Mozilla ne prend pas en charge';
+
+  @override
+  String get warpOtherPortsHint =>
+      'Le trafic TCP et UDP sur ces ports passe par WARP.';
 
   @override
   String get failWarp => 'WARP cherche un chemin pour se connecter. Patientez.';

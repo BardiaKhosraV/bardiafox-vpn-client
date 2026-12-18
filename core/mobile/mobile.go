@@ -196,6 +196,17 @@ func Connect() {
 	}
 }
 
+// Restart starts the connection again from nothing (Daemon.Restart): the
+// notification's Restart.
+func Restart() {
+	mu.Lock()
+	d := running
+	mu.Unlock()
+	if d != nil {
+		d.Restart()
+	}
+}
+
 // IsOn reports whether the proxy is on; false once the core gave up a
 // connect, which the app then turns off with its VPN.
 func IsOn() bool {

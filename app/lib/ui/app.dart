@@ -20,6 +20,7 @@ import 'overview_page.dart';
 import 'port_dialog.dart';
 import 'servers_page.dart';
 import 'settings_page.dart';
+import 'still_when_hidden.dart';
 import 'welcome_page.dart';
 import 'widgets.dart';
 
@@ -117,9 +118,11 @@ class VpnApp extends StatelessWidget {
           // A clear ring around what a remote or the keyboard chose.
           child: FocusRing(
             atStart: Platform.isAndroid && AndroidCore.isTv,
-            child: Platform.isAndroid && AndroidCore.isTv
-                ? Shortcuts(shortcuts: _tvArrows, child: child!)
-                : child!,
+            child: StillWhenHidden(
+              child: Platform.isAndroid && AndroidCore.isTv
+                  ? Shortcuts(shortcuts: _tvArrows, child: child!)
+                  : child!,
+            ),
           ),
         );
       },
@@ -267,6 +270,10 @@ class _ShellState extends State<Shell> {
                       onOpenUpstreamProxy: () => setState(() {
                         _page = _Page.settings;
                         _settingsOpening = SettingsSection.upstreamProxy;
+                      }),
+                      onOpenWarp: () => setState(() {
+                        _page = _Page.settings;
+                        _settingsOpening = SettingsSection.warp;
                       }),
                     ),
                     _Page.servers => ServersPage(

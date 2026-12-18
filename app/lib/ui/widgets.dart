@@ -131,10 +131,11 @@ String describeProblem(AppLocalizations l, CoreUnavailable e) =>
     };
 
 /// The color of a real delay: green when quick, amber when slow, red when
-/// very slow.
-Color delayColor(int ms) => ms < delayGoodMs
+/// very slow. [throughWarp]: WARP carries the connections, whose extra
+/// hop puts a working connection well past a second; red only past two.
+Color delayColor(int ms, {bool throughWarp = false}) => ms < delayGoodMs
     ? StatusColors.good
-    : ms < 1000
+    : ms < (throughWarp ? 2000 : 1000)
     ? StatusColors.busy
     : StatusColors.bad;
 
@@ -144,17 +145,27 @@ bool isRecommendedPlace(String code) => code.toUpperCase() == 'REC';
 
 /// Cloudflare's cloud, its own logo, which stands for WARP.
 class CloudflareLogo extends StatelessWidget {
-  const CloudflareLogo({super.key, this.height});
+  const CloudflareLogo({super.key, this.height, this.color});
 
   final double? height;
+
+  /// One color for the whole cloud, as on [cloudflareOrange]; its own
+  /// two oranges otherwise.
+  final Color? color;
 
   @override
   Widget build(BuildContext context) => SvgPicture.asset(
     'assets/brand/cloudflare.svg',
     height: height,
     fit: BoxFit.contain,
+    colorFilter: color == null
+        ? null
+        : ColorFilter.mode(color!, BlendMode.srcIn),
   );
 }
+
+/// Cloudflare's orange, the ground of WARP's tile.
+const cloudflareOrange = Color(0xFFF38020);
 
 /// The flag code of WARP alone, which has no country until a test.
 const warpPlace = 'WARP';
@@ -442,14 +453,15 @@ class CountryFlag extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       child: code == warpPlace
-          // WARP: Cloudflare's cloud on white, a tile like a flag's.
+          // WARP: Cloudflare's own cloud in white on its orange, a tile
+          // as full as a flag's.
           ? Container(
               width: width,
               height: height,
               alignment: Alignment.center,
-              color: Colors.white,
-              padding: EdgeInsets.symmetric(horizontal: width * 0.12),
-              child: const CloudflareLogo(),
+              color: cloudflareOrange,
+              padding: EdgeInsets.symmetric(horizontal: width * 0.1),
+              child: const CloudflareLogo(color: Colors.white),
             )
           : isRecommendedPlace(code)
           ? Container(

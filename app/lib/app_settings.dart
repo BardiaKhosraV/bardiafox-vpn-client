@@ -71,6 +71,10 @@ class AppSettings extends ChangeNotifier {
   /// The last successful look for a newer version, and the newer version it
   /// found ("" for none) with its page, so the notice outlasts a restart.
   DateTime? updateCheckedAt;
+
+  /// The app version that made that look: a version just installed looks
+  /// again soon, not a day after the one before it looked.
+  String updateCheckedBy = '';
   String updateVersion = '';
   String updateUrl = '';
   Map<String, Object?> updateDetails = const {};
@@ -243,6 +247,7 @@ class AppSettings extends ChangeNotifier {
           final String t => DateTime.tryParse(t),
           _ => null,
         };
+        s.updateCheckedBy = j['update_checked_by'] as String? ?? '';
         s.lowQuotaDismissedAt = switch (j['low_quota_dismissed_at']) {
           final String t => DateTime.tryParse(t),
           _ => null,
@@ -276,6 +281,7 @@ class AppSettings extends ChangeNotifier {
     String? dismissedUpdate,
     DateTime? dismissedUpdateAt,
     DateTime? updateCheckedAt,
+    String? updateCheckedBy,
     String? updateVersion,
     String? updateUrl,
     Map<String, Object?>? updateDetails,
@@ -301,6 +307,7 @@ class AppSettings extends ChangeNotifier {
     this.dismissedUpdate = dismissedUpdate ?? this.dismissedUpdate;
     this.dismissedUpdateAt = dismissedUpdateAt ?? this.dismissedUpdateAt;
     this.updateCheckedAt = updateCheckedAt ?? this.updateCheckedAt;
+    this.updateCheckedBy = updateCheckedBy ?? this.updateCheckedBy;
     this.updateVersion = updateVersion ?? this.updateVersion;
     this.updateUrl = updateUrl ?? this.updateUrl;
     this.updateDetails = updateDetails ?? this.updateDetails;
@@ -335,6 +342,7 @@ class AppSettings extends ChangeNotifier {
           'dismissed_update': dismissedUpdate,
           'dismissed_update_at': dismissedUpdateAt?.toIso8601String(),
           'update_checked_at': updateCheckedAt?.toIso8601String(),
+          'update_checked_by': updateCheckedBy,
           'update_version': updateVersion,
           'update_url': updateUrl,
           'update_details': updateDetails,

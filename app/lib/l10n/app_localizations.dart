@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:material_ui/material_ui.dart' show GlobalMaterialLocalizations;
 import 'package:intl/intl.dart' as intl;
 
 import 'app_localizations_ar.dart';
@@ -90,8 +90,7 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
-  /// and GlobalWidgetsLocalizations.delegate.
+  /// GlobalMaterialLocalizations.delegates.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -99,9 +98,7 @@ abstract class AppLocalizations {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
         delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
       ];
 
   /// A list of this localizations delegate's supported locales.
@@ -423,6 +420,12 @@ abstract class AppLocalizations {
   /// **'Needs sign-in'**
   String get statusNeedsSignIn;
 
+  /// No description provided for @statusRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'Refused'**
+  String get statusRefused;
+
   /// No description provided for @statusReserved.
   ///
   /// In en, this message translates to:
@@ -510,7 +513,7 @@ abstract class AppLocalizations {
   /// No description provided for @reasonNotEntitled.
   ///
   /// In en, this message translates to:
-  /// **'Mozilla refused this account; trying again later.'**
+  /// **'Mozilla refused this account. Sign in to it again; if it is refused again, Mozilla does not give this account the VPN (often one with a temporary email), so add another account.'**
   String get reasonNotEntitled;
 
   /// No description provided for @more.
@@ -1320,8 +1323,26 @@ abstract class AppLocalizations {
   /// No description provided for @noLocationAnswered.
   ///
   /// In en, this message translates to:
-  /// **'The servers are blocked on this internet. Press the connect button on the home page; the app will bypass the block. Then test again.'**
+  /// **'No server answered; the servers are filtered on this internet. Turn on WARP in Settings so the app can test through it.'**
   String get noLocationAnswered;
+
+  /// No description provided for @noLocationAnsweredWarp.
+  ///
+  /// In en, this message translates to:
+  /// **'No server answered, not even through WARP. Try another internet.'**
+  String get noLocationAnsweredWarp;
+
+  /// No description provided for @noLocationAnsweredPlain.
+  ///
+  /// In en, this message translates to:
+  /// **'No server answered. Try another internet.'**
+  String get noLocationAnsweredPlain;
+
+  /// No description provided for @noLocationAnsweredWarpLater.
+  ///
+  /// In en, this message translates to:
+  /// **'No server answered. WARP is still finding a way; test again in a moment.'**
+  String get noLocationAnsweredWarpLater;
 
   /// No description provided for @dataUsage.
   ///
@@ -1740,7 +1761,7 @@ abstract class AppLocalizations {
   /// No description provided for @directRulesHint.
   ///
   /// In en, this message translates to:
-  /// **'Sites and addresses in this list open without the VPN, straight through your own internet. The chosen country\'s rules are already here: add, change, or remove lines. Choosing another country replaces them with its own.'**
+  /// **'Sites and addresses in this list open without the VPN, straight through your own internet.'**
   String get directRulesHint;
 
   /// No description provided for @restoreRegionRules.
@@ -1758,8 +1779,20 @@ abstract class AppLocalizations {
   /// No description provided for @blockRulesHint.
   ///
   /// In en, this message translates to:
-  /// **'Sites and addresses in this list do not open at all, neither directly nor through the VPN: for ads, or sites you never want reached.'**
+  /// **'Sites and addresses in this list are blocked: ads, for example, or sites you never want to open.'**
   String get blockRulesHint;
+
+  /// No description provided for @proxyRules.
+  ///
+  /// In en, this message translates to:
+  /// **'Always through the proxy'**
+  String get proxyRules;
+
+  /// No description provided for @proxyRulesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Sites and addresses in this list always go through the proxy, even when the Direct or Block list names them too.'**
+  String get proxyRulesHint;
 
   /// No description provided for @rulesTitle.
   ///
@@ -1784,6 +1817,30 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Geo files'**
   String get routingLists;
+
+  /// Routing settings, under the lists: rules left out because the downloaded lists lack their tags.
+  ///
+  /// In en, this message translates to:
+  /// **'Left out because the lists have no such tag: {rules}. Another list source may have it.'**
+  String routingMissingTags(String rules);
+
+  /// No description provided for @listSourceNoIranTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'These lists are incomplete for Iran'**
+  String get listSourceNoIranTitle;
+
+  /// Confirmation when a list source without geosite:ir is chosen while the routing country is Iran.
+  ///
+  /// In en, this message translates to:
+  /// **'{source} has no list of Iran\'s sites, so they go through the VPN. For Iran, {better} is better.'**
+  String listSourceNoIran(String source, String better);
+
+  /// No description provided for @listSourceNoIranConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Use anyway'**
+  String get listSourceNoIranConfirm;
 
   /// No description provided for @listSource.
   ///
@@ -2295,6 +2352,18 @@ abstract class AppLocalizations {
   /// **'The update to version {version} didn\'t finish, so the app went back to the previous version.'**
   String updateRolledBack(String version);
 
+  /// No description provided for @updateDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'The system didn\'t let the app replace its files, so version {version} wasn\'t installed. Download it and install it by hand.'**
+  String updateDenied(String version);
+
+  /// No description provided for @updateDeniedMac.
+  ///
+  /// In en, this message translates to:
+  /// **'macOS didn\'t let the app update itself to version {version}. Allow Arman VPN in System Settings › Privacy & Security › App Management, or download the new version.'**
+  String updateDeniedMac(String version);
+
   /// No description provided for @repoNotSet.
   ///
   /// In en, this message translates to:
@@ -2670,8 +2739,14 @@ abstract class AppLocalizations {
   /// No description provided for @selectedAppsCount.
   ///
   /// In en, this message translates to:
-  /// **'Selected apps  {count}'**
-  String selectedAppsCount(String count);
+  /// **'{count, plural, =1{1 app through the VPN} other{{count} apps through the VPN}}'**
+  String selectedAppsCount(int count);
+
+  /// No description provided for @bypassAppsCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 app connects directly} other{{count} apps connect directly}}'**
+  String bypassAppsCount(int count);
 
   /// No description provided for @allTrafficThroughVpn.
   ///
@@ -3066,7 +3141,7 @@ abstract class AppLocalizations {
   /// No description provided for @tunProgramAll.
   ///
   /// In en, this message translates to:
-  /// **'All traffic'**
+  /// **'All traffic direct'**
   String get tunProgramAll;
 
   /// No description provided for @tunProgramAllHint.
@@ -3078,7 +3153,7 @@ abstract class AppLocalizations {
   /// No description provided for @tunProgramUdp.
   ///
   /// In en, this message translates to:
-  /// **'UDP only'**
+  /// **'Only UDP direct'**
   String get tunProgramUdp;
 
   /// No description provided for @tunProgramUdpHint.
@@ -3098,6 +3173,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{program}\'s UDP traffic can\'t go through the VPN.'**
   String udpNoticeBody(String program);
+
+  /// A card on the home page in TUN mode: the upstream proxy runs on this computer and its program could not be left out of the TUN.
+  ///
+  /// In en, this message translates to:
+  /// **'The upstream proxy {address} is on this computer, but its program was not found. Add it to “Programs that bypass the VPN” (Settings, TUN), or its connections loop back into the VPN.'**
+  String upstreamLoopBody(String address);
+
+  /// The same card on macOS, where no program can skip the TUN.
+  ///
+  /// In en, this message translates to:
+  /// **'The upstream proxy {address} is on this computer, and in TUN mode its connections loop back into the VPN. Use the system proxy mode, or a proxy on another device.'**
+  String upstreamLoopBodyMac(String address);
 
   /// No description provided for @dontShowAgain.
   ///
@@ -3392,6 +3479,156 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Turn on'**
   String get warpOnlyConfirm;
+
+  /// No description provided for @warpAdvanced.
+  ///
+  /// In en, this message translates to:
+  /// **'WARP settings'**
+  String get warpAdvanced;
+
+  /// No description provided for @warpSni.
+  ///
+  /// In en, this message translates to:
+  /// **'SNI'**
+  String get warpSni;
+
+  /// No description provided for @warpSniInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a domain such as chatgpt.com'**
+  String get warpSniInvalid;
+
+  /// No description provided for @warpEndpoint.
+  ///
+  /// In en, this message translates to:
+  /// **'Endpoint'**
+  String get warpEndpoint;
+
+  /// No description provided for @warpEndpointInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter an IP and port such as 162.159.198.1:443'**
+  String get warpEndpointInvalid;
+
+  /// No description provided for @warpWay.
+  ///
+  /// In en, this message translates to:
+  /// **'Fragment'**
+  String get warpWay;
+
+  /// No description provided for @warpSniSuggested.
+  ///
+  /// In en, this message translates to:
+  /// **'Suggested names'**
+  String get warpSniSuggested;
+
+  /// No description provided for @warpSniInUse.
+  ///
+  /// In en, this message translates to:
+  /// **'in use now'**
+  String get warpSniInUse;
+
+  /// No description provided for @warpScan.
+  ///
+  /// In en, this message translates to:
+  /// **'Scan mode'**
+  String get warpScan;
+
+  /// No description provided for @warpMtu.
+  ///
+  /// In en, this message translates to:
+  /// **'MTU'**
+  String get warpMtu;
+
+  /// No description provided for @warpMtuInvalid.
+  ///
+  /// In en, this message translates to:
+  /// **'A number from 576 to 1500'**
+  String get warpMtuInvalid;
+
+  /// No description provided for @warpFingerprint.
+  ///
+  /// In en, this message translates to:
+  /// **'TLS fingerprint'**
+  String get warpFingerprint;
+
+  /// No description provided for @warpTransport.
+  ///
+  /// In en, this message translates to:
+  /// **'Transport'**
+  String get warpTransport;
+
+  /// No description provided for @warpNoize.
+  ///
+  /// In en, this message translates to:
+  /// **'Obfuscation profile'**
+  String get warpNoize;
+
+  /// No description provided for @warpNoizeH3Only.
+  ///
+  /// In en, this message translates to:
+  /// **'HTTP/3 only'**
+  String get warpNoizeH3Only;
+
+  /// No description provided for @warpServices.
+  ///
+  /// In en, this message translates to:
+  /// **'Apps through WARP'**
+  String get warpServices;
+
+  /// No description provided for @warpServicesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Whatever you choose or add here goes through WARP instead of Mozilla. When WARP is not connected, it goes through Mozilla.'**
+  String get warpServicesHint;
+
+  /// No description provided for @serviceTelegram.
+  ///
+  /// In en, this message translates to:
+  /// **'Telegram'**
+  String get serviceTelegram;
+
+  /// No description provided for @serviceInstagram.
+  ///
+  /// In en, this message translates to:
+  /// **'Instagram'**
+  String get serviceInstagram;
+
+  /// No description provided for @serviceWhatsapp.
+  ///
+  /// In en, this message translates to:
+  /// **'WhatsApp'**
+  String get serviceWhatsapp;
+
+  /// No description provided for @serviceYoutube.
+  ///
+  /// In en, this message translates to:
+  /// **'YouTube'**
+  String get serviceYoutube;
+
+  /// No description provided for @warpRules.
+  ///
+  /// In en, this message translates to:
+  /// **'Other sites'**
+  String get warpRules;
+
+  /// No description provided for @warpRulesHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Domains or IPs, one per line'**
+  String get warpRulesHint;
+
+  /// No description provided for @warpOtherPorts.
+  ///
+  /// In en, this message translates to:
+  /// **'Ports Mozilla does not support'**
+  String get warpOtherPorts;
+
+  /// No description provided for @warpOtherPortsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'TCP and UDP traffic on these ports goes through WARP.'**
+  String get warpOtherPortsHint;
 
   /// A connection through WARP failed: WARP is not up yet, or refused it.
   ///

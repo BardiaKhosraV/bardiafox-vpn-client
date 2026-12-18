@@ -1,10 +1,8 @@
 # Tests every push and pull request. A tag "v<version>" (the version in
 # app/pubspec.yaml) also builds Windows, macOS, Android, Linux, and the Linux
-# core, and publishes them as a GitHub release, each file twice: under a
-# fixed name, which the README's releases/latest/download links fetch, and
-# with the version in its name (Arman-VPN-1.2.3-Android-arm64-v8a.apk),
-# which older installed apps use during the update manifest transition. "Run workflow" builds without
-# publishing. The same tag publishes the container image
+# core, and publishes them as a GitHub release under fixed names, which the
+# README's releases/latest/download links and the update manifest fetch.
+# "Run workflow" builds without publishing. The same tag publishes the container image
 # (.github/workflows/docker.yml): the Linux core, not the desktop app.
 #
 # Secrets for the Android release key (required for a tag):
@@ -40,7 +38,7 @@ concurrency:
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 env:
-  FLUTTER_VERSION: 3.50.1
+  FLUTTER_VERSION: 3.50.2
   GOMOBILE_VERSION: v0.0.0-20260908204917-8b95e45f8d3e
 
 jobs:
@@ -355,7 +353,7 @@ jobs:
       - name: Build tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq clang cmake ninja-build pkg-config libgtk-3-dev
+          sudo apt-get install -y -qq clang cmake ninja-build pkg-config libgtk-3-dev libayatana-appindicator3-1
       # A real TUN, as root, for a minute (internal/tunservice/e2e_test.go):
       # this computer is CI's.
       - name: TUN end to end
@@ -397,10 +395,53 @@ jobs:
           # The key the build profile is built with, when there is one.
           ARMAN_PROFILE_KEY: ${{ secrets.PROFILE_RELAY_KEY }}
         run: bash scripts/build-linux.sh
+      # The same app as one AppImage file (scripts/build-appimage.sh).
+      - name: AppImage
+        run: bash scripts/build-appimage.sh
+      # What the AppImage holds: its own runtime unpacks it (no FUSE needed)
+      # and its core answers with the release's version.
+      - name: AppImage contents
+        working-directory: ${{ runner.temp }}
+        run: |
+          image="$GITHUB_WORKSPACE/dist/Arman-VPN-${{ needs.test.outputs.version }}-Linux-${{ matrix.arch == 'amd64' && 'x86_64' || 'aarch64' }}.AppImage"
+          "$image" --appimage-extract >/dev/null
+          got="$(squashfs-root/arman-vpn/core/arman-vpn-core -version)"
+          test -x squashfs-root/AppRun -a -x squashfs-root/arman-vpn/arman-vpn -a -x squashfs-root/arman-vpn/core/arman-vpn-tun
+          test -f squashfs-root/usr/lib/tray/libayatana-appindicator3.so.1
+          rm -rf squashfs-root
+          [ "$got" = "${{ needs.test.outputs.version }}" ] || { echo "the AppImage's core is $got"; exit 1; }
+      # The same app as a .deb and a .rpm (scripts/build-linux-packages.sh).
+      - name: deb and rpm
+        run: bash scripts/build-linux-packages.sh
+      # The .deb installed with apt on this runner, then removed; the .rpm's
+      # files and needs read with rpm.
+      - name: deb and rpm contents
+        run: |
+          v="${{ needs.test.outputs.version }}"
+          deb="$PWD/dist/Arman-VPN-$v-Linux-${{ matrix.arch }}.deb"
+          rpm="$PWD/dist/Arman-VPN-$v-Linux-${{ matrix.arch == 'amd64' && 'x86_64' || 'aarch64' }}.rpm"
+          sudo apt-get install -y -qq "$deb"
+          [ "$(cat /opt/arman-vpn/package)" = deb ]
+          [ "$(readlink /usr/bin/arman-vpn)" = /opt/arman-vpn/arman-vpn ]
+          test -x /opt/arman-vpn/arman-vpn -a -x /opt/arman-vpn/core/arman-vpn-tun
+          test -f /usr/share/applications/com.arman.firefoxvpn.desktop -a -f /usr/share/icons/hicolor/256x256/apps/arman-vpn.png
+          got="$(/opt/arman-vpn/core/arman-vpn-core -version)"
+          [ "$got" = "$v" ] || { echo "the package's core is $got"; exit 1; }
+          sudo apt-get remove -y -qq arman-vpn
+          test ! -e /opt/arman-vpn -a ! -e /usr/bin/arman-vpn
+          sudo apt-get install -y -qq rpm
+          rpm -qp --requires "$rpm" | grep -q 'libgtk-3.so.0'
+          rpm -qlp "$rpm" | grep -qx /opt/arman-vpn/package
+          [ "$(rpm -qp --queryformat '%{VERSION}' "$rpm")" = "$v" ]
       - name: Release name
         run: |
           mkdir out
-          mv "dist/Arman-VPN-${{ needs.test.outputs.version }}-Linux-${{ matrix.arch }}.tar.gz" "out/Arman-VPN-Linux-${{ matrix.arch }}.tar.gz"
+          v="${{ needs.test.outputs.version }}"
+          image_arch="${{ matrix.arch == 'amd64' && 'x86_64' || 'aarch64' }}"
+          mv "dist/Arman-VPN-$v-Linux-${{ matrix.arch }}.tar.gz" "out/Arman-VPN-Linux-${{ matrix.arch }}.tar.gz"
+          mv "dist/Arman-VPN-$v-Linux-$image_arch.AppImage" "out/Arman-VPN-Linux-$image_arch.AppImage"
+          mv "dist/Arman-VPN-$v-Linux-${{ matrix.arch }}.deb" "out/Arman-VPN-Linux-${{ matrix.arch }}.deb"
+          mv "dist/Arman-VPN-$v-Linux-$image_arch.rpm" "out/Arman-VPN-Linux-$image_arch.rpm"
       - uses: actions/upload-artifact@v7
         with:
           name: linux-desktop-${{ matrix.arch }}
@@ -515,8 +556,9 @@ jobs:
   release:
     needs: [test, windows, android, linux, linux-desktop, macos]
     # A platform left out by PLATFORMS is skipped, not failed: the release
-    # goes on with the rest.
-    if: startsWith(github.ref, 'refs/tags/v') && !failure() && !cancelled()
+    # goes on with the rest. One that failed or was cancelled (no runner
+    # took it) holds the release back: re-running it publishes it whole.
+    if: startsWith(github.ref, 'refs/tags/v') && !failure() && !cancelled() && !contains(needs.*.result, 'cancelled')
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -530,11 +572,22 @@ jobs:
         with:
           path: release
           merge-multiple: true
-      # A copy of each file with the version after the program's name; and
-      # the app's files under their names before 1.0.9 (Firefox-VPN-*),
-      # which the update and the Android Download button of those versions
-      # look for.
-      - name: Versioned names
+      # The files keep their fixed names only. Releases up to 1.0.22 also
+      # carried versioned copies (Arman-VPN-<version>-*) and the names
+      # before 1.0.9 (Firefox-VPN-*) for the apps of 1.0.14 and earlier,
+      # which read .github/updates.json and look for those names. 1.0.23 is
+      # their bridge: a pre-release (so releases/latest stays on the last
+      # full release) with those names only; updates.json names it, and
+      # from it they follow the manifest.
+      - id: bridge
+        name: Bridge release
+        run: |
+          case "${GITHUB_REF_NAME#v}" in
+            1.0.23) echo "bridge=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "bridge=false" >> "$GITHUB_OUTPUT" ;;
+          esac
+      - name: Names of the apps of 1.0.14 and earlier
+        if: steps.bridge.outputs.bridge == 'true'
         working-directory: release
         run: |
           v="${GITHUB_REF_NAME#v}"
@@ -544,8 +597,8 @@ jobs:
                 rest="${f#Arman-VPN-}"
                 cp "$f" "Arman-VPN-$v-$rest"
                 cp "$f" "Firefox-VPN-$rest"
-                cp "$f" "Firefox-VPN-$v-$rest" ;;
-              arman-vpn-core-*) cp "$f" "arman-vpn-core-$v-${f#arman-vpn-core-}" ;;
+                mv "$f" "Firefox-VPN-$v-$rest" ;;
+              arman-vpn-core-*) mv "$f" "arman-vpn-core-$v-${f#arman-vpn-core-}" ;;
             esac
           done
           ls
@@ -574,8 +627,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          bash scripts/release-notes.sh > notes.md
-          gh release create "$GITHUB_REF_NAME" release/* \
+          if [ "${{ steps.bridge.outputs.bridge }}" = true ]; then
+            echo "This pre-release only brings the apps of version 1.0.14 and earlier up to date, under the file names they look for. To download Arman VPN, take the [latest release](https://github.com/$GITHUB_REPOSITORY/releases/latest)." > notes.md
+            pre=--prerelease
+          else
+            bash scripts/release-notes.sh > notes.md
+            pre=
+          fi
+          gh release create "$GITHUB_REF_NAME" release/* $pre \
             --repo "$GITHUB_REPOSITORY" \
             --title "Arman VPN ${{ needs.test.outputs.version }}" \
             --notes-file notes.md

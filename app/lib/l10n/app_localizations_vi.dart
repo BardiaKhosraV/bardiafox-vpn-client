@@ -202,6 +202,9 @@ class AppLocalizationsVi extends AppLocalizations {
   String get statusNeedsSignIn => 'Cần đăng nhập';
 
   @override
+  String get statusRefused => 'Bị từ chối';
+
+  @override
   String get statusReserved => 'Dự phòng';
 
   @override
@@ -257,7 +260,7 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get reasonNotEntitled =>
-      'Mozilla đã từ chối tài khoản này; sẽ thử lại sau.';
+      'Mozilla đã từ chối tài khoản này. Hãy đăng nhập lại; nếu vẫn bị từ chối, Mozilla không cấp VPN cho tài khoản này (thường là tài khoản dùng email tạm), hãy thêm tài khoản khác.';
 
   @override
   String get more => 'Tùy chọn khác';
@@ -707,7 +710,19 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get noLocationAnswered =>
-      'Các máy chủ bị chặn trên mạng này. Hãy nhấn nút kết nối ở trang chính; ứng dụng sẽ tự tìm cách vượt chặn. Sau đó kiểm tra lại.';
+      'Không máy chủ nào phản hồi; các máy chủ bị chặn trên mạng này. Hãy bật WARP trong Cài đặt để ứng dụng kiểm tra qua WARP.';
+
+  @override
+  String get noLocationAnsweredWarp =>
+      'Không máy chủ nào phản hồi, kể cả qua WARP. Hãy thử mạng khác.';
+
+  @override
+  String get noLocationAnsweredPlain =>
+      'Không máy chủ nào phản hồi. Hãy thử mạng khác.';
+
+  @override
+  String get noLocationAnsweredWarpLater =>
+      'Không máy chủ nào phản hồi. WARP vẫn đang tìm đường; hãy thử lại sau ít phút.';
 
   @override
   String get dataUsage => 'Dữ liệu đã dùng';
@@ -942,7 +957,7 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get directRulesHint =>
-      'Các trang và địa chỉ trong danh sách này mở không qua VPN, trực tiếp bằng mạng của bạn. Quy tắc của quốc gia đã chọn đã có sẵn ở đây: bạn có thể thêm, sửa hoặc xóa dòng. Chọn quốc gia khác sẽ thay bằng quy tắc của quốc gia đó.';
+      'Các trang và địa chỉ trong danh sách này mở không qua VPN, trực tiếp bằng internet của bạn.';
 
   @override
   String get restoreRegionRules => 'Khôi phục quy tắc của quốc gia';
@@ -952,7 +967,14 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get blockRulesHint =>
-      'Các trang và địa chỉ trong danh sách này hoàn toàn không mở được, dù trực tiếp hay qua VPN: dùng cho quảng cáo hoặc những trang bạn không bao giờ muốn truy cập.';
+      'Các trang và địa chỉ trong danh sách này bị chặn: ví dụ quảng cáo, hoặc những trang bạn không bao giờ muốn mở.';
+
+  @override
+  String get proxyRules => 'Luôn qua proxy';
+
+  @override
+  String get proxyRulesHint =>
+      'Các trang và địa chỉ trong danh sách này luôn đi qua proxy, kể cả khi chúng cũng có trong danh sách Trực tiếp hoặc Chặn.';
 
   @override
   String get rulesTitle => 'Quy tắc';
@@ -965,6 +987,22 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get routingLists => 'Tệp geo';
+
+  @override
+  String routingMissingTags(String rules) {
+    return 'Bị bỏ qua vì danh sách không có thẻ này: $rules. Nguồn danh sách khác có thể có.';
+  }
+
+  @override
+  String get listSourceNoIranTitle => 'Danh sách này chưa đủ cho Iran';
+
+  @override
+  String listSourceNoIran(String source, String better) {
+    return '$source không có danh sách các trang của Iran, nên chúng đi qua VPN. Với Iran, $better tốt hơn.';
+  }
+
+  @override
+  String get listSourceNoIranConfirm => 'Vẫn dùng';
 
   @override
   String get listSource => 'Nguồn danh sách';
@@ -1260,6 +1298,16 @@ class AppLocalizationsVi extends AppLocalizations {
   }
 
   @override
+  String updateDenied(String version) {
+    return 'Hệ thống không cho ứng dụng thay tệp của nó, nên phiên bản $version chưa được cài. Hãy tải về và tự cài đặt.';
+  }
+
+  @override
+  String updateDeniedMac(String version) {
+    return 'macOS không cho ứng dụng tự cập nhật lên phiên bản $version. Hãy cho phép Arman VPN trong System Settings › Privacy & Security › App Management, hoặc tải phiên bản mới.';
+  }
+
+  @override
   String get repoNotSet => 'Chưa thiết lập kho GitHub.';
 
   @override
@@ -1492,8 +1540,23 @@ class AppLocalizationsVi extends AppLocalizations {
   String get modeSelectedAppsHint => 'Chỉ ứng dụng đã chọn';
 
   @override
-  String selectedAppsCount(String count) {
-    return 'Ứng dụng đã chọn  $count';
+  String selectedAppsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ứng dụng qua VPN',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String bypassAppsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count ứng dụng kết nối trực tiếp',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -1742,13 +1805,13 @@ class AppLocalizationsVi extends AppLocalizations {
   String get programFiles => 'Chương trình';
 
   @override
-  String get tunProgramAll => 'Mọi lưu lượng';
+  String get tunProgramAll => 'Mọi lưu lượng đi thẳng';
 
   @override
   String get tunProgramAllHint => 'Toàn bộ chương trình kết nối trực tiếp.';
 
   @override
-  String get tunProgramUdp => 'Chỉ UDP';
+  String get tunProgramUdp => 'Chỉ UDP đi thẳng';
 
   @override
   String get tunProgramUdpHint =>
@@ -1760,6 +1823,16 @@ class AppLocalizationsVi extends AppLocalizations {
   @override
   String udpNoticeBody(String program) {
     return 'Lưu lượng UDP của $program không đi qua VPN.';
+  }
+
+  @override
+  String upstreamLoopBody(String address) {
+    return 'Proxy thượng nguồn $address nằm trên máy này, nhưng không tìm thấy chương trình của nó. Hãy thêm nó vào “Chương trình không qua VPN” (Cài đặt, TUN), nếu không các kết nối của nó sẽ quay vòng lại VPN.';
+  }
+
+  @override
+  String upstreamLoopBodyMac(String address) {
+    return 'Proxy thượng nguồn $address nằm trên máy này, và ở chế độ TUN các kết nối của nó quay vòng lại VPN. Hãy dùng chế độ proxy hệ thống, hoặc proxy trên thiết bị khác.';
   }
 
   @override
@@ -1916,6 +1989,83 @@ class AppLocalizationsVi extends AppLocalizations {
 
   @override
   String get warpOnlyConfirm => 'Bật';
+
+  @override
+  String get warpAdvanced => 'Cài đặt WARP';
+
+  @override
+  String get warpSni => 'SNI';
+
+  @override
+  String get warpSniInvalid => 'Nhập tên miền như chatgpt.com';
+
+  @override
+  String get warpEndpoint => 'Endpoint';
+
+  @override
+  String get warpEndpointInvalid => 'Nhập IP và cổng như 162.159.198.1:443';
+
+  @override
+  String get warpWay => 'Fragment';
+
+  @override
+  String get warpSniSuggested => 'Tên gợi ý';
+
+  @override
+  String get warpSniInUse => 'đang dùng';
+
+  @override
+  String get warpScan => 'Scan mode';
+
+  @override
+  String get warpMtu => 'MTU';
+
+  @override
+  String get warpMtuInvalid => 'Một số từ 576 đến 1500';
+
+  @override
+  String get warpFingerprint => 'TLS fingerprint';
+
+  @override
+  String get warpTransport => 'Transport';
+
+  @override
+  String get warpNoize => 'Obfuscation profile';
+
+  @override
+  String get warpNoizeH3Only => 'Chỉ với HTTP/3';
+
+  @override
+  String get warpServices => 'Ứng dụng đi qua WARP';
+
+  @override
+  String get warpServicesHint =>
+      'Mọi thứ bạn chọn hoặc thêm ở đây đi qua WARP thay vì Mozilla. Khi WARP chưa kết nối, chúng đi qua Mozilla.';
+
+  @override
+  String get serviceTelegram => 'Telegram';
+
+  @override
+  String get serviceInstagram => 'Instagram';
+
+  @override
+  String get serviceWhatsapp => 'WhatsApp';
+
+  @override
+  String get serviceYoutube => 'YouTube';
+
+  @override
+  String get warpRules => 'Trang khác';
+
+  @override
+  String get warpRulesHint => 'Tên miền hoặc IP, mỗi dòng một';
+
+  @override
+  String get warpOtherPorts => 'Cổng Mozilla không hỗ trợ';
+
+  @override
+  String get warpOtherPortsHint =>
+      'Lưu lượng TCP và UDP trên các cổng này đi qua WARP.';
 
   @override
   String get failWarp => 'WARP đang tìm đường kết nối. Vui lòng chờ.';

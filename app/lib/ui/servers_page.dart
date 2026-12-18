@@ -16,9 +16,11 @@ import 'browser_signin.dart';
 import 'widgets.dart';
 
 /// The server list, one choice in one list: Recommended and Fastest, which
-/// the app picks, then the locations with their real delay. A tap on a row
-/// chooses it (`proxy.country`: empty for Mozilla's recommended location,
-/// `fastest` for the lowest real delay, otherwise a country).
+/// the app picks, WARP, then the locations with their real delay. A tap on
+/// a row chooses it (`proxy.country`: empty for Mozilla's recommended
+/// location, `fastest` for the lowest real delay, otherwise a country).
+/// WARP is chosen for now only: everything goes through it until another
+/// row is chosen, the connection is turned off, or the app starts again.
 class ServersPage extends StatefulWidget {
   const ServersPage({super.key, required this.core, required this.settings});
 
@@ -33,9 +35,31 @@ class ServersPage extends StatefulWidget {
 /// it opens.
 const _pingStale = Duration(minutes: 10);
 
+/// The location that sends everything through WARP alone, for now (the
+/// core's WarpLocation).
+const _warpChoice = 'warp';
+
+/// WARP's last test and when it ran, kept while the app runs.
+WarpTest? _lastWarpTest;
+DateTime? _lastWarpAt;
+
+/// Forgets WARP's last test, so each test starts without one.
+@visibleForTesting
+void forgetWarpTest() {
+  _lastWarpTest = null;
+  _lastWarpAt = null;
+}
+
 class _ServersPageState extends State<ServersPage> {
   List<Location>? _locations;
   DateTime? _pingedAt;
+
+  /// The last measurement went through WARP.
+  bool _pingedThroughWarp = false;
+
+  /// The page measured again once WARP came to carry the connections,
+  /// after none answered the other way.
+  bool _retriedThroughWarp = false;
   String _country = '';
   bool _testing = false;
 
@@ -53,6 +77,9 @@ class _ServersPageState extends State<ServersPage> {
   String? _busy;
   String? _summary;
 
+  /// WARP's test runs ([_lastWarpTest] has the last result).
+  bool _warpTesting = false;
+
   CoreController get _core => widget.core;
 
   /// No account yet: the delays cannot be measured (Mozilla's servers
@@ -62,6 +89,12 @@ class _ServersPageState extends State<ServersPage> {
   /// Through WARP alone no location is used: none is measured (the core
   /// refuses it).
   bool get _warpOnly => _core.status?.warpOnly ?? false;
+
+  /// This build has the WARP engine: WARP is a choice in the list.
+  bool get _warpAvailable => _core.status?.warpAvailable ?? false;
+
+  /// WARP carries the connections to Mozilla, the delays' too.
+  bool get _throughWarp => _core.status?.warpActive ?? false;
 
   /// The last measurement reached no location: the network kept it from
   /// getting through (a filtered one, before WARP), not the locations.
@@ -76,13 +109,31 @@ class _ServersPageState extends State<ServersPage> {
   @override
   void initState() {
     super.initState();
+    _core.addListener(_againThroughWarp);
     _load();
   }
 
   @override
   void dispose() {
+    _core.removeListener(_againThroughWarp);
     _run?.cancel();
     super.dispose();
+  }
+
+  /// None answered, not through WARP, and WARP carries the connections now
+  /// (it connected after the measurement): measured again, once, through
+  /// it, without a press of the button.
+  void _againThroughWarp() {
+    if (!mounted ||
+        _testing ||
+        _retriedThroughWarp ||
+        _pingedThroughWarp ||
+        !_throughWarp ||
+        !_noneAnswered) {
+      return;
+    }
+    _retriedThroughWarp = true;
+    unawaited(_test());
   }
 
   Future<void> _load() async {
@@ -93,6 +144,7 @@ class _ServersPageState extends State<ServersPage> {
       setState(() {
         _locations = list.locations;
         _pingedAt = list.pingedAt;
+        _pingedThroughWarp = list.pingedThroughWarp;
         if (config['proxy'] case {'country': final String country}) {
           _country = country;
         }
@@ -104,6 +156,16 @@ class _ServersPageState extends State<ServersPage> {
           !_warpOnly &&
           (at == null || DateTime.now().difference(at) > _pingStale)) {
         unawaited(_test());
+      } else {
+        _againThroughWarp();
+      }
+      // WARP too, measured a while ago or never: it takes longer (its
+      // engine may have to start), so its row shows the spinner meanwhile.
+      final warpAt = _lastWarpAt;
+      if (_warpAvailable &&
+          (warpAt == null ||
+              DateTime.now().difference(warpAt) > _pingStale)) {
+        unawaited(_testWarp());
       }
     } on CoreApiException catch (e) {
       if (mounted) showError(context, e.message);
@@ -113,9 +175,13 @@ class _ServersPageState extends State<ServersPage> {
   }
 
   Future<void> _choose(String country) async {
-    if (_busy != null || _country.toLowerCase() == country.toLowerCase()) {
-      return;
-    }
+    final warp = country == _warpChoice;
+    // Through WARP alone, the location saved before is chosen again by a
+    // tap on it.
+    final same = warp
+        ? _warpOnly
+        : !_warpOnly && _country.toLowerCase() == country.toLowerCase();
+    if (_busy != null || same) return;
     setState(() => _busy = country);
     final ok = await runShowingErrors(
       context,
@@ -124,14 +190,34 @@ class _ServersPageState extends State<ServersPage> {
     if (!mounted) return;
     setState(() {
       _busy = null;
-      if (ok) _country = country;
+      if (ok && !warp) _country = country;
     });
+  }
+
+  /// Measures WARP: one request through it, its delay in its row.
+  Future<void> _testWarp() async {
+    if (_warpTesting) return;
+    setState(() => _warpTesting = true);
+    try {
+      _lastWarpTest = await _core.call((api) => api.warpTest());
+      _lastWarpAt = DateTime.now();
+    } on CoreApiException catch (e) {
+      _lastWarpTest = WarpTest.fromJson({'error': e.message});
+      _lastWarpAt = DateTime.now();
+    } on CoreUnavailable {
+      // The shell shows it.
+    }
+    if (mounted) setState(() => _warpTesting = false);
   }
 
   /// [fresh]: the button was pressed, so every location is measured; a
   /// test the page starts by itself keeps slow locations' last figures.
   /// Each location's result shows as it comes.
   Future<void> _test({bool fresh = false}) async {
+    // WARP with the locations when the button is pressed; through WARP
+    // alone no location is measured.
+    if (fresh && _warpAvailable) unawaited(_testWarp());
+    if (_noAccounts || _warpOnly) return;
     final l = AppLocalizations.of(context);
     final codes = [
       for (final loc in _locations ?? const <Location>[]) loc.code,
@@ -168,6 +254,9 @@ class _ServersPageState extends State<ServersPage> {
           );
         },
         onDone: () {
+          // A finished run has nothing to cancel; the next one need not
+          // wait on it.
+          if (id == _runId) _run = null;
           if (mounted && id == _runId && _testing) setState(_finish);
         },
       );
@@ -183,8 +272,11 @@ class _ServersPageState extends State<ServersPage> {
     switch (event.type) {
       case 'start':
         // The locations measured now; the others keep their last figure.
+        // A second start measures them again (through WARP, after none
+        // answered directly).
         _pending = event.codes.toSet();
         _total = event.codes.length;
+        _done = 0;
       case 'location':
         final loc = event.location;
         if (loc == null) return;
@@ -196,6 +288,7 @@ class _ServersPageState extends State<ServersPage> {
         if (result == null) return;
         _replace({for (final loc in result.locations) loc.code: loc});
         _pingedAt = result.pingedAt ?? DateTime.now();
+        _pingedThroughWarp = result.pingedThroughWarp;
         final answered = result.locations.where((loc) => loc.answered).length;
         _summary = l.delaySummary(answered, result.locations.length);
         _finish();
@@ -228,13 +321,15 @@ class _ServersPageState extends State<ServersPage> {
   }
 
   /// Every country, without Mozilla's recommended location (the choice
-  /// above), fastest first, then by name in the app's language. While a
-  /// test runs, a location waiting for its result keeps its place by its
-  /// last figure, and each result moves its row (it slides: [_Slide]).
+  /// above), and WARP when this build has it, fastest first, then by name
+  /// in the app's language. While a test runs, a location waiting for its
+  /// result keeps its place by its last figure, and each result moves its
+  /// row (it slides: [_Slide]).
   List<Location> _countries(AppLocalizations l) {
     final list = [
       for (final loc in _locations ?? const <Location>[])
         if (!isRecommendedPlace(loc.code)) loc,
+      if (_warpAvailable) _warpLocation(),
     ];
     list.sort((a, b) {
       final da = a.answered ? a.pingMs : 1 << 30;
@@ -255,7 +350,8 @@ class _ServersPageState extends State<ServersPage> {
     final muted = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
-    final chosen = _country.toLowerCase();
+    // Through WARP alone no location of Mozilla's is chosen.
+    final chosen = _warpOnly ? _warpChoice : _country.toLowerCase();
     final countries = _countries(l);
     final recommended = (_locations ?? const <Location>[])
         .where((loc) => isRecommendedPlace(loc.code))
@@ -286,6 +382,7 @@ class _ServersPageState extends State<ServersPage> {
                   : _Delay(
                       location: recommended,
                       testing: _pending.contains(recommended.code),
+                      throughWarp: _throughWarp,
                     ),
               selected: chosen == '',
               busy: _busy == '',
@@ -311,7 +408,10 @@ class _ServersPageState extends State<ServersPage> {
                   label: Text(l.stopDelayTest),
                 )
               : TextButton.icon(
-                  onPressed: _locations != null && !noAccounts && !_warpOnly
+                  onPressed:
+                      _locations != null &&
+                          (!noAccounts && !_warpOnly ||
+                              _warpAvailable && !_warpTesting)
                       ? () => _test(fresh: true)
                       : null,
                   icon: const Icon(Icons.speed_rounded, size: 18),
@@ -362,7 +462,20 @@ class _ServersPageState extends State<ServersPage> {
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
                 const SizedBox(width: 12),
-                Expanded(child: Text(l.noLocationAnswered, style: muted)),
+                Expanded(
+                  child: Text(
+                    // What the core tried: through WARP too, or not (WARP
+                    // off, or not up in time).
+                    _pingedThroughWarp
+                        ? l.noLocationAnsweredWarp
+                        : !_warpAvailable
+                        ? l.noLocationAnsweredPlain
+                        : (_core.status?.warpOn ?? false)
+                        ? l.noLocationAnsweredWarpLater
+                        : l.noLocationAnswered,
+                    style: muted,
+                  ),
+                ),
               ],
             ),
           ),
@@ -379,7 +492,22 @@ class _ServersPageState extends State<ServersPage> {
           _ChoiceCard(
             children: [
               for (final loc in countries)
-                _ChoiceRow(
+                if (loc.code == warpPlace)
+                  _ChoiceRow(
+                    key: const ValueKey(warpPlace),
+                    leading: const CountryFlag(code: warpPlace, width: 36),
+                    title: l.warp,
+                    delay: _Delay(
+                      location: loc,
+                      testing: _warpTesting,
+                      throughWarp: true,
+                    ),
+                    selected: chosen == _warpChoice,
+                    busy: _busy == _warpChoice,
+                    onTap: () => _choose(_warpChoice),
+                  )
+                else
+                  _ChoiceRow(
                   key: ValueKey(loc.code),
                   leading: CountryFlag(code: loc.code, width: 36),
                   title: locationName(l, loc.code, loc.name),
@@ -387,6 +515,7 @@ class _ServersPageState extends State<ServersPage> {
                   delay: _Delay(
                     location: loc,
                     testing: _pending.contains(loc.code),
+                    throughWarp: _throughWarp,
                   ),
                   selected: chosen == loc.code.toLowerCase(),
                   busy: _busy?.toLowerCase() == loc.code.toLowerCase(),
@@ -396,6 +525,17 @@ class _ServersPageState extends State<ServersPage> {
           ),
       ],
     );
+  }
+
+  /// WARP as a row of the list, with its delay from its last test.
+  Location _warpLocation() {
+    final t = _lastWarpTest;
+    return Location.fromJson({
+      'code': warpPlace,
+      'name': 'WARP',
+      'ping_ms': t != null && t.ok ? t.ms : 0,
+      'error': t != null && !t.ok ? 'failed' : '',
+    });
   }
 
   /// A location's second line: its city when it says more than the
@@ -735,10 +875,17 @@ class _ChoiceRow extends StatelessWidget {
 /// it when there is one. A location that did not answer is grey, not red:
 /// it says nothing is wrong with the app.
 class _Delay extends StatelessWidget {
-  const _Delay({required this.location, required this.testing});
+  const _Delay({
+    required this.location,
+    required this.testing,
+    this.throughWarp = false,
+  });
 
   final Location location;
   final bool testing;
+
+  /// WARP carries the connections: a slower delay is still amber.
+  final bool throughWarp;
 
   @override
   Widget build(BuildContext context) {
@@ -747,7 +894,10 @@ class _Delay extends StatelessWidget {
     final muted = theme.colorScheme.onSurfaceVariant;
     final loc = location;
     final (text, color) = loc.answered
-        ? (l.milliseconds(loc.pingMs), delayColor(loc.pingMs))
+        ? (
+            l.milliseconds(loc.pingMs),
+            delayColor(loc.pingMs, throughWarp: throughWarp),
+          )
         : loc.pingError.isNotEmpty
         ? (l.noAnswer, muted)
         : ('—', muted);

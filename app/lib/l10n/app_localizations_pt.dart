@@ -203,6 +203,9 @@ class AppLocalizationsPt extends AppLocalizations {
   String get statusNeedsSignIn => 'Requer login';
 
   @override
+  String get statusRefused => 'Recusada';
+
+  @override
   String get statusReserved => 'Reservada';
 
   @override
@@ -258,7 +261,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get reasonNotEntitled =>
-      'A Mozilla recusou esta conta; nova tentativa mais tarde.';
+      'A Mozilla recusou esta conta. Entre nela de novo; se for recusada outra vez, a Mozilla não dá a VPN a esta conta (muitas vezes uma com e-mail temporário), então adicione outra conta.';
 
   @override
   String get more => 'Mais';
@@ -708,7 +711,19 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get noLocationAnswered =>
-      'Os servidores estão bloqueados nesta internet. Toque no botão de conectar na página inicial; o app encontra sozinho um caminho para contornar o bloqueio. Depois teste de novo.';
+      'Nenhum servidor respondeu; os servidores estão bloqueados nesta internet. Ative o WARP nas Configurações para o app testar por ele.';
+
+  @override
+  String get noLocationAnsweredWarp =>
+      'Nenhum servidor respondeu, nem pelo WARP. Tente outra internet.';
+
+  @override
+  String get noLocationAnsweredPlain =>
+      'Nenhum servidor respondeu. Tente outra internet.';
+
+  @override
+  String get noLocationAnsweredWarpLater =>
+      'Nenhum servidor respondeu. O WARP ainda está procurando um caminho; teste de novo daqui a pouco.';
 
   @override
   String get dataUsage => 'Uso de dados';
@@ -943,7 +958,7 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get directRulesHint =>
-      'Os sites e endereços desta lista abrem sem a VPN, direto pela sua própria internet. As regras do país escolhido já estão aqui: adicione, altere ou remova linhas. Escolher outro país as substitui pelas dele.';
+      'Os sites e endereços desta lista abrem sem a VPN, direto pela sua própria internet.';
 
   @override
   String get restoreRegionRules => 'Restaurar as regras do país';
@@ -953,7 +968,14 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get blockRulesHint =>
-      'Os sites e endereços desta lista não abrem de jeito nenhum, nem direto nem pela VPN: para anúncios ou sites que você nunca quer acessar.';
+      'Os sites e endereços desta lista são bloqueados: por exemplo, anúncios ou sites que você nunca quer abrir.';
+
+  @override
+  String get proxyRules => 'Sempre pelo proxy';
+
+  @override
+  String get proxyRulesHint =>
+      'Os sites e endereços desta lista passam sempre pelo proxy, mesmo que também estejam na lista Direto ou Bloquear.';
 
   @override
   String get rulesTitle => 'Regras';
@@ -966,6 +988,23 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get routingLists => 'Arquivos geo';
+
+  @override
+  String routingMissingTags(String rules) {
+    return 'Deixadas de fora porque as listas não têm essa tag: $rules. Outra fonte de listas pode ter.';
+  }
+
+  @override
+  String get listSourceNoIranTitle =>
+      'Estas listas estão incompletas para o Irã';
+
+  @override
+  String listSourceNoIran(String source, String better) {
+    return 'A $source não tem a lista de sites do Irã, então eles passam pela VPN. Para o Irã, $better é melhor.';
+  }
+
+  @override
+  String get listSourceNoIranConfirm => 'Usar mesmo assim';
 
   @override
   String get listSource => 'Origem das listas';
@@ -1264,6 +1303,16 @@ class AppLocalizationsPt extends AppLocalizations {
   }
 
   @override
+  String updateDenied(String version) {
+    return 'O sistema não deixou o app substituir seus arquivos, então a versão $version não foi instalada. Baixe e instale manualmente.';
+  }
+
+  @override
+  String updateDeniedMac(String version) {
+    return 'O macOS não deixou o app se atualizar para a versão $version. Permita o Arman VPN em System Settings › Privacy & Security › App Management, ou baixe a nova versão.';
+  }
+
+  @override
   String get repoNotSet => 'O repositório do GitHub ainda não foi definido.';
 
   @override
@@ -1496,8 +1545,25 @@ class AppLocalizationsPt extends AppLocalizations {
   String get modeSelectedAppsHint => 'Somente os apps selecionados';
 
   @override
-  String selectedAppsCount(String count) {
-    return 'Apps selecionados  $count';
+  String selectedAppsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count apps pela VPN',
+      one: '1 app pela VPN',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String bypassAppsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count apps diretos',
+      one: '1 app direto',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -1750,13 +1816,13 @@ class AppLocalizationsPt extends AppLocalizations {
   String get programFiles => 'Programas';
 
   @override
-  String get tunProgramAll => 'Todo o tráfego';
+  String get tunProgramAll => 'Todo o tráfego direto';
 
   @override
   String get tunProgramAllHint => 'O programa inteiro se conecta diretamente.';
 
   @override
-  String get tunProgramUdp => 'Só UDP';
+  String get tunProgramUdp => 'Só UDP direto';
 
   @override
   String get tunProgramUdpHint =>
@@ -1768,6 +1834,16 @@ class AppLocalizationsPt extends AppLocalizations {
   @override
   String udpNoticeBody(String program) {
     return 'O tráfego UDP de $program não passa pela VPN.';
+  }
+
+  @override
+  String upstreamLoopBody(String address) {
+    return 'O proxy upstream $address está neste computador, mas o programa dele não foi encontrado. Adicione-o a “Programas fora da VPN” (Configurações, TUN), ou as conexões dele voltam em loop para a VPN.';
+  }
+
+  @override
+  String upstreamLoopBodyMac(String address) {
+    return 'O proxy upstream $address está neste computador e, no modo TUN, as conexões dele voltam em loop para a VPN. Use o modo de proxy do sistema ou um proxy em outro dispositivo.';
   }
 
   @override
@@ -1923,6 +1999,84 @@ class AppLocalizationsPt extends AppLocalizations {
 
   @override
   String get warpOnlyConfirm => 'Ativar';
+
+  @override
+  String get warpAdvanced => 'Configurações do WARP';
+
+  @override
+  String get warpSni => 'SNI';
+
+  @override
+  String get warpSniInvalid => 'Digite um domínio como chatgpt.com';
+
+  @override
+  String get warpEndpoint => 'Endpoint';
+
+  @override
+  String get warpEndpointInvalid =>
+      'Digite um IP e uma porta como 162.159.198.1:443';
+
+  @override
+  String get warpWay => 'Fragment';
+
+  @override
+  String get warpSniSuggested => 'Nomes sugeridos';
+
+  @override
+  String get warpSniInUse => 'em uso agora';
+
+  @override
+  String get warpScan => 'Scan mode';
+
+  @override
+  String get warpMtu => 'MTU';
+
+  @override
+  String get warpMtuInvalid => 'Um número de 576 a 1500';
+
+  @override
+  String get warpFingerprint => 'TLS fingerprint';
+
+  @override
+  String get warpTransport => 'Transport';
+
+  @override
+  String get warpNoize => 'Obfuscation profile';
+
+  @override
+  String get warpNoizeH3Only => 'Só com HTTP/3';
+
+  @override
+  String get warpServices => 'Apps pelo WARP';
+
+  @override
+  String get warpServicesHint =>
+      'Tudo o que você escolher ou adicionar aqui vai pelo WARP em vez do Mozilla. Se o WARP não estiver conectado, vai pelo Mozilla.';
+
+  @override
+  String get serviceTelegram => 'Telegram';
+
+  @override
+  String get serviceInstagram => 'Instagram';
+
+  @override
+  String get serviceWhatsapp => 'WhatsApp';
+
+  @override
+  String get serviceYoutube => 'YouTube';
+
+  @override
+  String get warpRules => 'Outros sites';
+
+  @override
+  String get warpRulesHint => 'Domínios ou IPs, um por linha';
+
+  @override
+  String get warpOtherPorts => 'Portas que o Mozilla não suporta';
+
+  @override
+  String get warpOtherPortsHint =>
+      'O tráfego TCP e UDP nestas portas vai pelo WARP.';
 
   @override
   String get failWarp =>

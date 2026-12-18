@@ -32,6 +32,10 @@ class _WarpDetailsState extends State<WarpDetails> {
   WarpTest? _test;
   String _testError = '';
 
+  /// How long a test's result stays: the path it found, or why it failed.
+  static const testShown = Duration(seconds: 60);
+  Timer? _hideTest;
+
   @override
   void initState() {
     super.initState();
@@ -42,6 +46,7 @@ class _WarpDetailsState extends State<WarpDetails> {
   @override
   void dispose() {
     _timer?.cancel();
+    _hideTest?.cancel();
     super.dispose();
   }
 
@@ -55,6 +60,7 @@ class _WarpDetailsState extends State<WarpDetails> {
   }
 
   Future<void> _runTest() async {
+    _hideTest?.cancel();
     setState(() {
       _testing = true;
       _test = null;
@@ -67,6 +73,13 @@ class _WarpDetailsState extends State<WarpDetails> {
       if (mounted) setState(() => _testError = '$e');
     } finally {
       if (mounted) setState(() => _testing = false);
+      _hideTest = Timer(testShown, () {
+        if (!mounted) return;
+        setState(() {
+          _test = null;
+          _testError = '';
+        });
+      });
     }
   }
 
@@ -88,8 +101,6 @@ class _WarpDetailsState extends State<WarpDetails> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (info.on || info.only) ...[
-          _Path(info: info, exit: info.active ? exit : null),
-          const SizedBox(height: 14),
           FilledButton.tonalIcon(
             onPressed: _testing ? null : _runTest,
             icon: _testing
@@ -103,10 +114,10 @@ class _WarpDetailsState extends State<WarpDetails> {
           ),
           if (test != null && test.ok) ...[
             const SizedBox(height: 12),
-            // Where WARP itself comes out: usually Cloudflare's Iranian
-            // address, which services that block Iran refuse; the traffic
-            // then goes on to Mozilla, whose exit the path shows.
-            _WarpExitCard(test: test),
+            // The way, shown once tested: with where WARP itself comes out
+            // (usually Cloudflare's Iranian address, which services that
+            // block Iran refuse), then Mozilla's exit.
+            _Path(info: info, test: test, exit: info.active ? exit : null),
           ] else if (test != null || _testError.isNotEmpty) ...[
             const SizedBox(height: 12),
             _StateCard(
@@ -213,14 +224,16 @@ class _StateCard extends StatelessWidget {
   }
 }
 
-/// The way the connection takes, as steps down a line: this network's
-/// operator, WARP's Cloudflare data center, and the country sites see
+/// The way the connection takes, as the WARP test found it, as steps down
+/// a line: this network's operator, WARP's Cloudflare data center, the
+/// country WARP itself comes out in ([test]), and the country sites see
 /// ([exit], while WARP carries the connections). The steps the connection
 /// goes through now are in colour.
 class _Path extends StatelessWidget {
-  const _Path({required this.info, required this.exit});
+  const _Path({required this.info, required this.test, required this.exit});
 
   final WarpInfo info;
+  final WarpTest test;
   final ExitInfo? exit;
 
   @override
@@ -242,9 +255,25 @@ class _Path extends StatelessWidget {
         flag: warpPlace,
         icon: Icons.cloud_rounded,
         label: 'WARP',
-        value: info.colo.isEmpty ? '—' : info.coloName,
+        value: info.colo.isNotEmpty
+            ? info.coloName
+            : test.colo.isNotEmpty
+            ? cloudflarePlace(test.coloCity, test.colo)
+            : '—',
         detail: info.latency,
-        lit: info.active,
+        lit: true,
+        color: warpOrange,
+      ),
+      _Step(
+        flag: test.country,
+        icon: Icons.logout_rounded,
+        label: l.warpExit,
+        value: test.country.isEmpty ? '—' : countryName(l, test.country),
+        detail: [
+          l.milliseconds(test.ms),
+          if (test.ip.isNotEmpty) test.ip,
+        ].join(' · '),
+        lit: true,
         color: warpOrange,
       ),
       if (exit != null && exit.countryCode.isNotEmpty)
@@ -404,114 +433,6 @@ class _StepRow extends StatelessWidget {
   }
 }
 
-/// The WARP test's result: the country WARP itself comes out in, with its
-/// flag, and the time, Cloudflare's data center, and the address.
-class _WarpExitCard extends StatelessWidget {
-  const _WarpExitCard({required this.test});
-
-  final WarpTest test;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    final theme = Theme.of(context);
-    const good = warpOrange;
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: good.withValues(alpha: 0.08),
-        border: Border.all(color: good.withValues(alpha: 0.35)),
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        children: [
-          CountryFlag(code: test.country, width: 44),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(Icons.check_circle_rounded, size: 16, color: good),
-                    const SizedBox(width: 6),
-                    Flexible(
-                      child: Text(
-                        l.warpExit,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: good,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  countryName(l, test.country),
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    _Fact(
-                      icon: Icons.speed_rounded,
-                      text: l.milliseconds(test.ms),
-                    ),
-                    if (test.colo.isNotEmpty)
-                      _Fact(
-                        icon: Icons.cloud_outlined,
-                        text: cloudflarePlace(test.coloCity, test.colo),
-                      ),
-                    if (test.ip.isNotEmpty)
-                      _Fact(icon: Icons.public_rounded, text: test.ip),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// One fact of the WARP test, as a small chip.
-class _Fact extends StatelessWidget {
-  const _Fact({required this.icon, required this.text});
-
-  final IconData icon;
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14, color: theme.colorScheme.onSurfaceVariant),
-          const SizedBox(width: 4),
-          Text(
-            text,
-            textDirection: TextDirection.ltr,
-            style: theme.textTheme.bodySmall,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 /// The engine's last log lines, newest at the bottom, with a copy button.
 class _Log extends StatelessWidget {
   const _Log({required this.lines, required this.onClear});
@@ -550,11 +471,7 @@ class _Log extends StatelessWidget {
                     ),
                   ),
                 ),
-                IconButton(
-                  tooltip: l.warpLogClear,
-                  icon: const Icon(Icons.delete_outline_rounded, size: 18),
-                  onPressed: onClear,
-                ),
+                // Copy first, Clear at the end.
                 IconButton(
                   tooltip: l.warpLogCopy,
                   icon: const Icon(Icons.copy_rounded, size: 18),
@@ -564,6 +481,11 @@ class _Log extends StatelessWidget {
                       context,
                     ).showSnackBar(SnackBar(content: Text(l.logsCopied)));
                   },
+                ),
+                IconButton(
+                  tooltip: l.warpLogClear,
+                  icon: const Icon(Icons.delete_outline_rounded, size: 18),
+                  onPressed: onClear,
                 ),
               ],
             ),

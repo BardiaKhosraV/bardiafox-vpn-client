@@ -60,7 +60,7 @@ object CrashReport {
             prefs.edit().putLong(SEEN, exits.last().timestamp).apply()
             val report = StringBuilder()
             for (exit in exits) {
-                if (closedByUser(exit)) continue
+                if (notACrash(exit)) continue
                 report.append("process exit at ${time(exit.timestamp)}: ${reason(exit.reason)}")
                     .append(" status=${exit.status} importance=${exit.importance}")
                     .append(" pss=${exit.pss}kB rss=${exit.rss}kB")
@@ -79,13 +79,15 @@ object CrashReport {
     }
 
     /**
-     * An exit the person caused, which is no crash: a force stop, or the
-     * app swiped away from the recent apps or cleared with the rest (Xiaomi
-     * reports those as "other" with SwipeUpClean or OneKeyClean).
+     * An exit that is no crash: a force stop, the app swiped away from the
+     * recent apps or cleared with the rest (Xiaomi reports those as "other"
+     * with SwipeUpClean or OneKeyClean), or Android stopping it to install
+     * an update (killDueToPackageUpdate).
      */
-    private fun closedByUser(exit: ApplicationExitInfo): Boolean {
+    private fun notACrash(exit: ApplicationExitInfo): Boolean {
         if (exit.reason == ApplicationExitInfo.REASON_USER_REQUESTED ||
-            exit.reason == ApplicationExitInfo.REASON_USER_STOPPED
+            exit.reason == ApplicationExitInfo.REASON_USER_STOPPED ||
+            exit.reason == ApplicationExitInfo.REASON_PACKAGE_UPDATED
         ) {
             return true
         }
@@ -175,6 +177,9 @@ object CrashReport {
         ApplicationExitInfo.REASON_INITIALIZATION_FAILURE -> "initialization failure"
         ApplicationExitInfo.REASON_LOW_MEMORY -> "low memory"
         ApplicationExitInfo.REASON_OTHER -> "other"
+        ApplicationExitInfo.REASON_FREEZER -> "freezer"
+        ApplicationExitInfo.REASON_PACKAGE_STATE_CHANGE -> "package state change"
+        ApplicationExitInfo.REASON_PACKAGE_UPDATED -> "package updated"
         ApplicationExitInfo.REASON_PERMISSION_CHANGE -> "permission change"
         ApplicationExitInfo.REASON_SIGNALED -> "signaled"
         ApplicationExitInfo.REASON_USER_STOPPED -> "user stopped"

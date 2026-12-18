@@ -203,6 +203,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get statusNeedsSignIn => 'Requiere iniciar sesión';
 
   @override
+  String get statusRefused => 'Rechazada';
+
+  @override
   String get statusReserved => 'Reservada';
 
   @override
@@ -259,7 +262,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get reasonNotEntitled =>
-      'Mozilla rechazó esta cuenta; se reintentará más tarde.';
+      'Mozilla rechazó esta cuenta. Vuelva a iniciar sesión en ella; si la rechaza de nuevo, Mozilla no da la VPN a esta cuenta (a menudo una con correo temporal), así que añada otra cuenta.';
 
   @override
   String get more => 'Más';
@@ -711,7 +714,19 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get noLocationAnswered =>
-      'Los servidores están bloqueados en este internet. Pulse el botón de conectar en la página principal; la app encontrará sola un camino para evitar el bloqueo. Después vuelva a probar.';
+      'Ningún servidor respondió; los servidores están bloqueados en este internet. Active WARP en Ajustes para que la app pruebe a través de él.';
+
+  @override
+  String get noLocationAnsweredWarp =>
+      'Ningún servidor respondió, ni siquiera a través de WARP. Pruebe otra conexión a internet.';
+
+  @override
+  String get noLocationAnsweredPlain =>
+      'Ningún servidor respondió. Pruebe otra conexión a internet.';
+
+  @override
+  String get noLocationAnsweredWarpLater =>
+      'Ningún servidor respondió. WARP todavía está buscando un camino; vuelva a probar en un momento.';
 
   @override
   String get dataUsage => 'Uso de datos';
@@ -948,7 +963,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get directRulesHint =>
-      'Los sitios y direcciones de esta lista se abren sin la VPN, directamente con tu propia conexión. Las reglas del país elegido ya están aquí: añade, cambia o quita líneas. Elegir otro país las reemplaza por las suyas.';
+      'Los sitios y direcciones de esta lista se abren sin la VPN, directamente por tu propia conexión.';
 
   @override
   String get restoreRegionRules => 'Restaurar las reglas del país';
@@ -958,7 +973,14 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get blockRulesHint =>
-      'Los sitios y direcciones de esta lista no se abren en absoluto, ni directamente ni a través de la VPN: para anuncios o sitios que nunca quieres abrir.';
+      'Los sitios y direcciones de esta lista se bloquean: por ejemplo, anuncios o sitios que nunca quieres abrir.';
+
+  @override
+  String get proxyRules => 'Siempre por el proxy';
+
+  @override
+  String get proxyRulesHint =>
+      'Los sitios y direcciones de esta lista van siempre por el proxy, aunque también estén en la lista Directo o Bloquear.';
 
   @override
   String get rulesTitle => 'Reglas';
@@ -971,6 +993,23 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get routingLists => 'Archivos geo';
+
+  @override
+  String routingMissingTags(String rules) {
+    return 'Omitidas porque las listas no tienen esa etiqueta: $rules. Otra fuente de listas puede tenerla.';
+  }
+
+  @override
+  String get listSourceNoIranTitle =>
+      'Estas listas están incompletas para Irán';
+
+  @override
+  String listSourceNoIran(String source, String better) {
+    return '$source no tiene la lista de sitios de Irán, así que van por la VPN. Para Irán, $better es mejor.';
+  }
+
+  @override
+  String get listSourceNoIranConfirm => 'Usar de todos modos';
 
   @override
   String get listSource => 'Origen de las listas';
@@ -1269,6 +1308,16 @@ class AppLocalizationsEs extends AppLocalizations {
   }
 
   @override
+  String updateDenied(String version) {
+    return 'El sistema no dejó que la app reemplazara sus archivos, así que la versión $version no se instaló. Descárgala e instálala a mano.';
+  }
+
+  @override
+  String updateDeniedMac(String version) {
+    return 'macOS no dejó que la app se actualizara a la versión $version. Permite Arman VPN en System Settings › Privacy & Security › App Management, o descarga la nueva versión.';
+  }
+
+  @override
   String get repoNotSet => 'El repositorio de GitHub aún no está configurado.';
 
   @override
@@ -1500,8 +1549,25 @@ class AppLocalizationsEs extends AppLocalizations {
   String get modeSelectedAppsHint => 'Solo las apps seleccionadas';
 
   @override
-  String selectedAppsCount(String count) {
-    return 'Apps seleccionadas  $count';
+  String selectedAppsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count apps por la VPN',
+      one: '1 app por la VPN',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String bypassAppsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count apps directas',
+      one: '1 app directa',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -1755,13 +1821,13 @@ class AppLocalizationsEs extends AppLocalizations {
   String get programFiles => 'Programas';
 
   @override
-  String get tunProgramAll => 'Todo el tráfico';
+  String get tunProgramAll => 'Todo el tráfico directo';
 
   @override
   String get tunProgramAllHint => 'Todo el programa se conecta directamente.';
 
   @override
-  String get tunProgramUdp => 'Solo UDP';
+  String get tunProgramUdp => 'Solo UDP directo';
 
   @override
   String get tunProgramUdpHint =>
@@ -1773,6 +1839,16 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String udpNoticeBody(String program) {
     return 'El tráfico UDP de $program no pasa por la VPN.';
+  }
+
+  @override
+  String upstreamLoopBody(String address) {
+    return 'El proxy ascendente $address está en este equipo, pero no se encontró su programa. Añádelo a “Programas que no usan la VPN” (Ajustes, TUN), o sus conexiones volverán a la VPN en bucle.';
+  }
+
+  @override
+  String upstreamLoopBodyMac(String address) {
+    return 'El proxy ascendente $address está en este equipo y, en modo TUN, sus conexiones vuelven a la VPN en bucle. Usa el modo de proxy del sistema o un proxy en otro dispositivo.';
   }
 
   @override
@@ -1928,6 +2004,84 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get warpOnlyConfirm => 'Activar';
+
+  @override
+  String get warpAdvanced => 'Ajustes de WARP';
+
+  @override
+  String get warpSni => 'SNI';
+
+  @override
+  String get warpSniInvalid => 'Escriba un dominio como chatgpt.com';
+
+  @override
+  String get warpEndpoint => 'Endpoint';
+
+  @override
+  String get warpEndpointInvalid =>
+      'Escriba una IP y un puerto como 162.159.198.1:443';
+
+  @override
+  String get warpWay => 'Fragment';
+
+  @override
+  String get warpSniSuggested => 'Nombres sugeridos';
+
+  @override
+  String get warpSniInUse => 'en uso ahora';
+
+  @override
+  String get warpScan => 'Scan mode';
+
+  @override
+  String get warpMtu => 'MTU';
+
+  @override
+  String get warpMtuInvalid => 'Un número de 576 a 1500';
+
+  @override
+  String get warpFingerprint => 'TLS fingerprint';
+
+  @override
+  String get warpTransport => 'Transport';
+
+  @override
+  String get warpNoize => 'Obfuscation profile';
+
+  @override
+  String get warpNoizeH3Only => 'Solo con HTTP/3';
+
+  @override
+  String get warpServices => 'Apps por WARP';
+
+  @override
+  String get warpServicesHint =>
+      'Todo lo que elijas o añadas aquí va por WARP en lugar de Mozilla. Si WARP no está conectado, va por Mozilla.';
+
+  @override
+  String get serviceTelegram => 'Telegram';
+
+  @override
+  String get serviceInstagram => 'Instagram';
+
+  @override
+  String get serviceWhatsapp => 'WhatsApp';
+
+  @override
+  String get serviceYoutube => 'YouTube';
+
+  @override
+  String get warpRules => 'Otros sitios';
+
+  @override
+  String get warpRulesHint => 'Dominios o IP, uno por línea';
+
+  @override
+  String get warpOtherPorts => 'Puertos que Mozilla no admite';
+
+  @override
+  String get warpOtherPortsHint =>
+      'El tráfico TCP y UDP en estos puertos va por WARP.';
 
   @override
   String get failWarp =>

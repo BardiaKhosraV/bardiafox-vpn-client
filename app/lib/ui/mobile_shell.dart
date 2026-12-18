@@ -113,6 +113,14 @@ class _MobileShellState extends State<MobileShell> {
         section: SettingsSection.upstreamProxy,
       ),
     );
+    void openWarp() => _push(
+      l.warp,
+      () => SettingsPage(
+        core: core,
+        settings: settings,
+        section: SettingsSection.warp,
+      ),
+    );
     final page =
         widget.noCore ??
         (_tab == 0
@@ -123,6 +131,7 @@ class _MobileShellState extends State<MobileShell> {
                 onOpenAccounts: openAccounts,
                 onOpenConnection: openConnection,
                 onOpenUpstreamProxy: openUpstreamProxy,
+                onOpenWarp: openWarp,
                 phone: true,
               )
             : _readable(

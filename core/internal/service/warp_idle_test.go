@@ -48,7 +48,7 @@ func startFakeWarp(t *testing.T, mode string, grace time.Duration) *Daemon {
 		warpActive.Store(false)
 		warpIdleGrace, warpIdleCheck = oldGrace, oldCheck
 	})
-	if _, err := warp.Default.StartWith(t.TempDir(), ""); err != nil {
+	if _, err := warp.Default.StartWith(t.TempDir(), "", ""); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

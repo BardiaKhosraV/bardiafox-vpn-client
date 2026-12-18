@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,6 +22,7 @@ import 'package:arman_vpn/ui/app.dart';
 import 'package:arman_vpn/ui/format.dart' show ltr;
 import 'package:arman_vpn/ui/settings_page.dart'
     show SettingsGroup, pickProgramFile;
+import 'package:arman_vpn/ui/servers_page.dart' show forgetWarpTest;
 import 'package:arman_vpn/ui/signin_dialog.dart';
 import 'package:arman_vpn/ui/widgets.dart';
 
@@ -83,6 +85,29 @@ class FakeApi implements CoreApi {
   bool tunSupported = false;
   Map<String, Object?>? tun;
 
+  /// The status's `warp`.
+  Map<String, Object?>? warpStatus;
+
+  /// `GET /api/warp` and `POST /api/warp/test`; absent, they fail.
+  Map<String, Object?>? warpInfo;
+  Map<String, Object?>? warpTestResult;
+
+  @override
+  Future<WarpInfo> warp() async => warpInfo == null
+      ? throw const CoreApiException(404, 'no WARP')
+      : WarpInfo.fromJson(warpInfo!);
+
+  /// Times WARP was tested.
+  int warpTests = 0;
+
+  @override
+  Future<WarpTest> warpTest() async {
+    warpTests++;
+    return warpTestResult == null
+        ? throw const CoreApiException(404, 'no WARP')
+        : WarpTest.fromJson(warpTestResult!);
+  }
+
   Map<String, Object?> get _lastTest => {
     'at': DateTime.now().toUtc().toIso8601String(),
     'ok': online,
@@ -144,6 +169,7 @@ class FakeApi implements CoreApi {
     if (update != null) 'update': update,
     if (noNetwork) 'no_network': true,
     if (upstreamProxy.isNotEmpty) 'upstream_proxy': upstreamProxy,
+    if (warpStatus != null) 'warp': warpStatus,
     'proxy': recommended
         ? {
             'listen': '127.0.0.1:10810',
@@ -225,12 +251,16 @@ class FakeApi implements CoreApi {
     update = {'state': 'installing', 'version': version};
   }
 
+  /// More of GET /api/routing's answer.
+  Map<String, Object?> routingExtra = {};
+
   @override
   Future<RoutingInfo> routing() async => RoutingInfo.fromJson({
     'enabled':
         config['routing'] is Map &&
         (config['routing'] as Map)['enabled'] == true,
     'region_rules': ['geosite:ir', 'geoip:ir', 'geoip:private'],
+    ...routingExtra,
   });
 
   @override
@@ -338,6 +368,7 @@ class FakeApi implements CoreApi {
             },
         ],
         'pinged_at': '2026-11-25T12:00:00Z',
+        'pinged_through_warp': list.pingedThroughWarp,
       },
     });
   }
@@ -484,6 +515,9 @@ Finder button(String text) => find.ancestor(
 );
 
 void main() {
+  // WARP's last test is kept while the app runs: each test starts without.
+  setUp(forgetWarpTest);
+
   _connectingRingTests();
   testWidgets('shows the state, turns the VPN off, lists accounts', (
     tester,
@@ -552,6 +586,39 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     core.dispose();
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('an account Mozilla refused says so, not "Active"', (
+    tester,
+  ) async {
+    stillMotion(tester);
+    tester.view.physicalSize = const Size(1200, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final api = FakeApi();
+    api.accountsJson
+      ..clear()
+      ..add({
+        ..._account('carol', 'unavailable', active: true),
+        'reason_code': 'not_entitled',
+      });
+    final core = CoreController(
+      () async => api,
+      pollInterval: const Duration(hours: 1),
+    );
+    await tester.pumpWidget(VpnApp(core: core, settings: AppSettings()));
+    core.start();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Accounts').first);
+    await tester.pumpAndSettle();
+    expect(find.text('Refused'), findsOneWidget);
+    expect(find.text('Active'), findsNothing);
+    expect(find.textContaining('Mozilla refused this account'), findsOneWidget);
+    expect(find.text('Sign in again'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    core.dispose();
+  });
 
   testWidgets('explains a missing core', (tester) async {
     stillMotion(tester);
@@ -1451,6 +1518,91 @@ void main() {
     core.dispose();
   });
 
+  testWidgets('servers: helped by WARP, the delays show', (tester) async {
+    stillMotion(tester);
+    tester.view.physicalSize = const Size(1200, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final api = FakeApi()
+      ..warpStatus = {
+        'available': true,
+        'on': true,
+        'active': true,
+        'ready': true,
+      };
+    final core = CoreController(
+      () async => api,
+      pollInterval: const Duration(hours: 1),
+    );
+    await tester.pumpWidget(VpnApp(core: core, settings: AppSettings()));
+    core.start();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Servers'));
+    await tester.pumpAndSettle();
+    expect(api.pings, 1);
+    expect(find.text('180 ms'), findsOneWidget);
+    expect(find.text('650 ms'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    core.dispose();
+  });
+
+  testWidgets('servers: WARP is a location for now, measured with the others', (
+    tester,
+  ) async {
+    stillMotion(tester);
+    tester.view.physicalSize = const Size(1200, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final api = FakeApi()
+      ..warpStatus = {'available': true}
+      ..warpTestResult = {
+        'ok': true,
+        'ms': 120,
+        'colo_city': 'Frankfurt',
+        'country': 'IR',
+      };
+    final core = CoreController(
+      () async => api,
+      pollInterval: const Duration(hours: 1),
+    );
+    await tester.pumpWidget(VpnApp(core: core, settings: AppSettings()));
+    core.start();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Servers'));
+    await tester.pumpAndSettle();
+
+    // A row of the locations, as they are, measured with them as the page
+    // opens: its delay, and nothing under its name.
+    final warpRow = find.text('WARP');
+    expect(warpRow, findsOneWidget);
+    expect(api.warpTests, 1);
+    expect(find.text('120 ms'), findsOneWidget);
+    expect(find.text('Iran'), findsNothing);
+    expect(find.text('Frankfurt'), findsOneWidget); // Germany's city
+    // Again with the button.
+    await tester.tap(find.text('Test real delay'));
+    await tester.pumpAndSettle();
+    expect(api.warpTests, 2);
+
+    await tester.tap(warpRow);
+    await tester.pumpAndSettle();
+    expect(api.location, 'warp');
+    // Through WARP alone: the location chosen before is chosen again by a
+    // tap, which ends WARP.
+    api.warpStatus = {'available': true, 'only': true, 'chosen': true};
+    await core.refresh();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Recommended'));
+    await tester.pumpAndSettle();
+    expect(api.location, '');
+
+    await tester.pumpWidget(const SizedBox());
+    core.dispose();
+  });
+
   testWidgets('servers: no location answered, the network is named', (
     tester,
   ) async {
@@ -1469,7 +1621,49 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Servers'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('The servers are blocked'), findsOneWidget);
+    expect(find.textContaining('No server answered'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    core.dispose();
+  });
+
+  testWidgets('servers: none answered, WARP connects after, measured again', (
+    tester,
+  ) async {
+    stillMotion(tester);
+    tester.view.physicalSize = const Size(1200, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    // WARP is on but does not carry the connections yet.
+    final api = _UnansweredApi()..warpStatus = {'available': true, 'on': true};
+    final core = CoreController(
+      () async => api,
+      pollInterval: const Duration(hours: 1),
+    );
+    await tester.pumpWidget(VpnApp(core: core, settings: AppSettings()));
+    core.start();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Servers'));
+    await tester.pumpAndSettle();
+    expect(api.pings, 1);
+    expect(find.textContaining('WARP is still finding a way'), findsOneWidget);
+    expect(find.textContaining('not even through WARP'), findsNothing);
+
+    // WARP comes to carry them: the page measures again by itself, once.
+    api.warpStatus = {
+      'available': true,
+      'on': true,
+      'ready': true,
+      'active': true,
+    };
+    await core.refresh();
+    await tester.pumpAndSettle();
+    expect(api.pings, 2);
+    expect(find.textContaining('not even through WARP'), findsOneWidget);
+    await core.refresh();
+    await tester.pumpAndSettle();
+    expect(api.pings, 2);
 
     await tester.pumpWidget(const SizedBox());
     core.dispose();
@@ -1803,6 +1997,264 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     core.dispose();
   });
+
+  testWidgets('Esc goes back from a section, from a field too', (
+    tester,
+  ) async {
+    stillMotion(tester);
+    tester.view.physicalSize = const Size(1200, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final api = FakeApi()..warpStatus = {'available': true};
+    final core = CoreController(
+      () async => api,
+      pollInterval: const Duration(hours: 1),
+    );
+    await tester.pumpWidget(VpnApp(core: core, settings: AppSettings()));
+    core.start();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    final sections = find.text('WARP').first;
+    final open = find.text('WARP settings');
+    final sni = find.widgetWithText(TextField, 'SNI');
+
+    // Typing in a field.
+    await tester.tap(sections);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(sni);
+    await tester.showKeyboard(sni);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(open, findsNothing);
+
+    // After a click beside a field, which leaves the focus on the route.
+    await tester.tap(sections);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(sni);
+    await tester.tap(sni);
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(1150, 1350));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(open, findsNothing);
+
+    // An open menu takes Esc first; the next one goes back.
+    await tester.tap(sections);
+    await tester.pumpAndSettle();
+    final scan = find.text('Turbo');
+    await tester.ensureVisible(scan);
+    await tester.tap(scan);
+    await tester.pumpAndSettle();
+    expect(find.text('Thorough'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('Thorough'), findsNothing);
+    expect(open, findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(open, findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    core.dispose();
+  });
+
+  testWidgets('WARP set by hand: a server name and a gateway, checked', (
+    tester,
+  ) async {
+    stillMotion(tester);
+    tester.view.physicalSize = const Size(1200, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final api = FakeApi();
+    final core = CoreController(
+      () async => api,
+      pollInterval: const Duration(hours: 1),
+    );
+    await tester.pumpWidget(VpnApp(core: core, settings: AppSettings()));
+    core.start();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('WARP').first);
+    await tester.pumpAndSettle();
+
+    // Its own panel; the typed fields share one Save button, which saves
+    // none while one is wrong.
+    expect(find.text('WARP settings'), findsOneWidget);
+    final sni = find.widgetWithText(TextField, 'SNI');
+    final gateway = find.widgetWithText(TextField, 'Endpoint');
+    // The page's only Save button.
+    final save = find.widgetWithText(FilledButton, 'Save');
+    expect(save, findsOneWidget);
+    await tester.ensureVisible(sni);
+    await tester.enterText(sni, 'chatgpt');
+    await tester.ensureVisible(gateway);
+    await tester.enterText(gateway, '162.159.198.1');
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    expect(find.text('Enter a domain such as chatgpt.com'), findsOneWidget);
+    expect(
+      find.text('Enter an IP and port such as 162.159.198.1:443'),
+      findsOneWidget,
+    );
+    expect(api.config['network'], isNull, reason: 'nothing saved');
+
+    await tester.ensureVisible(sni);
+    await tester.enterText(sni, ' chatgpt.com ');
+    await tester.ensureVisible(gateway);
+    await tester.enterText(gateway, '[2606:4700:103::1]:443');
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(save);
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    final network = api.config['network'] as Map<String, Object?>;
+    expect(network['warp_sni'], 'chatgpt.com');
+    expect(network['warp_endpoint'], '[2606:4700:103::1]:443');
+
+    await tester.pumpWidget(const SizedBox());
+    core.dispose();
+  });
+
+  testWidgets(
+    'WARP set by hand: a suggested server name, the gateway search, the MTU',
+    (tester) async {
+      stillMotion(tester);
+      tester.view.physicalSize = const Size(1200, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final api = FakeApi()
+        ..warpStatus = {
+          'available': true,
+          'ways': ['sni', 'plain'],
+          'sni_names': ['android.chat.openai.com', 'chat.openai.com'],
+          'sni': 'chat.openai.com',
+        };
+      final core = CoreController(
+        () async => api,
+        pollInterval: const Duration(hours: 1),
+      );
+      await tester.pumpWidget(VpnApp(core: core, settings: AppSettings()));
+      core.start();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Settings'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('WARP').first);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Suggested names'));
+      await tester.pumpAndSettle();
+
+      // The core's names under the field, the one in use marked; one
+      // picked is saved, picked again it goes back to automatic.
+      expect(find.text('Suggested names'), findsOneWidget);
+      expect(find.byType(ChoiceChip), findsNWidgets(2));
+      // The one in use in another colour, no words added.
+      expect(find.textContaining('in use now'), findsNothing);
+      final inUse = find.ancestor(
+        of: find.text('chat.openai.com'),
+        matching: find.byType(ChoiceChip),
+      );
+      expect(tester.widget<ChoiceChip>(inUse).tooltip, 'in use now');
+      expect(tester.widget<ChoiceChip>(inUse).side?.color, StatusColors.good);
+      final suggested = find.ancestor(
+        of: find.text('android.chat.openai.com', findRichText: true),
+        matching: find.byType(ChoiceChip),
+      );
+      await tester.tap(suggested);
+      await tester.pumpAndSettle();
+      var network = api.config['network'] as Map<String, Object?>;
+      expect(network['warp_sni'], 'android.chat.openai.com');
+      expect(tester.widget<ChoiceChip>(suggested).selected, isTrue);
+      await tester.tap(suggested);
+      await tester.pumpAndSettle();
+      network = api.config['network'] as Map<String, Object?>;
+      expect(network['warp_sni'], '');
+
+      // Empty fields show what is used, faded: the name in use.
+      expect(
+        find.descendant(
+          of: find.widgetWithText(TextField, 'SNI'),
+          matching: find.text('chat.openai.com'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('1280'), findsOneWidget);
+
+      // Noise is HTTP/3's: off with HTTP/2, open once HTTP/3 is chosen.
+      expect(find.text('HTTP/3 only'), findsOneWidget);
+      final h2 = find.text('HTTP/2');
+      await tester.ensureVisible(h2);
+      await tester.tap(h2);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('HTTP/3').last);
+      await tester.pumpAndSettle();
+      network = api.config['network'] as Map<String, Object?>;
+      expect(network['warp_transport'], 'h3');
+      expect(find.text('HTTP/3 only'), findsNothing);
+      final noise = find.text('Firewall');
+      await tester.ensureVisible(noise);
+      await tester.tap(noise);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('GFW').last);
+      await tester.pumpAndSettle();
+      network = api.config['network'] as Map<String, Object?>;
+      expect(network['warp_noize'], 'gfw');
+
+      // The engine's own names, in English.
+      final scan = find.text('Turbo');
+      await tester.ensureVisible(scan);
+      await tester.tap(scan);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Thorough').last);
+      await tester.pumpAndSettle();
+      network = api.config['network'] as Map<String, Object?>;
+      expect(network['warp_scan'], 'thorough');
+
+      final fingerprint = find.text('Default');
+      await tester.ensureVisible(fingerprint);
+      await tester.tap(fingerprint);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Firefox').last);
+      await tester.pumpAndSettle();
+      network = api.config['network'] as Map<String, Object?>;
+      expect(network['warp_fingerprint'], 'firefox');
+
+      // Host names and addresses read left to right in every language.
+      expect(
+        find.ancestor(
+          of: find.widgetWithText(TextField, 'SNI'),
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is Directionality &&
+                w.textDirection == TextDirection.ltr &&
+                w.child is Column,
+          ),
+        ),
+        findsOneWidget,
+      );
+
+      final mtu = find.widgetWithText(TextField, 'MTU');
+      await tester.ensureVisible(mtu);
+      await tester.enterText(mtu, '200');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(find.text('A number from 576 to 1500'), findsOneWidget);
+      await tester.enterText(mtu, '1280');
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      network = api.config['network'] as Map<String, Object?>;
+      expect(network['warp_mtu'], 1280);
+
+      await tester.pumpWidget(const SizedBox());
+      core.dispose();
+    },
+  );
 
   for (final size in [const Size(430, 1000), const Size(1200, 1400)]) {
     testWidgets('shared and personal relay switches are independent at $size', (
@@ -2204,6 +2656,324 @@ void main() {
     core.dispose();
   });
 
+  testWidgets('the WARP test shows the path it found, for a minute', (
+    tester,
+  ) async {
+    stillMotion(tester);
+    tester.view.physicalSize = const Size(1200, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final api = FakeApi()
+      ..warpStatus = {'available': true}
+      ..warpInfo = {
+        'available': true,
+        'on': true,
+        'network': 'Irancell (AS44244)',
+        'network_country': 'IR',
+      }
+      ..warpTestResult = {
+        'ok': true,
+        'ms': 320,
+        'ip': '104.28.1.2',
+        'colo': 'FRA',
+        'country': 'IR',
+      };
+    final core = CoreController(
+      () async => api,
+      pollInterval: const Duration(hours: 1),
+    );
+    await tester.pumpWidget(VpnApp(core: core, settings: AppSettings()));
+    core.start();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('WARP').first);
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 1));
+
+    // No path until tested.
+    expect(find.text('Connection path'), findsNothing);
+    await tester.tap(find.text('Test WARP'));
+    await tester.pumpAndSettle();
+    expect(find.text('Connection path'), findsOneWidget);
+    expect(find.text('Irancell'), findsOneWidget);
+    expect(find.textContaining('104.28.1.2'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 59));
+    expect(find.text('Connection path'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    expect(find.text('Connection path'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    core.dispose();
+  });
+
+  testWidgets('routing names the rules the lists have no tag for', (
+    tester,
+  ) async {
+    stillMotion(tester);
+    tester.view.physicalSize = const Size(1200, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final api = FakeApi()
+      ..config = {
+        'proxy': {'listen': '127.0.0.1:10810'},
+        'routing': {'enabled': true},
+      }
+      ..routingExtra = {
+        'active': true,
+        'missing_tags': ['geosite:ir', 'geoip:zz'],
+      };
+    final core = CoreController(
+      () async => api,
+      pollInterval: const Duration(hours: 1),
+    );
+    await tester.pumpWidget(VpnApp(core: core, settings: AppSettings()));
+    core.start();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Routing'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining(
+        'Left out because the lists have no such tag: \u2066geosite:ir, geoip:zz\u2069.',
+      ),
+      findsOneWidget,
+    );
+    await tester.pumpWidget(const SizedBox());
+    core.dispose();
+  });
+
+  testWidgets("a list source without Iran's sites asks first, for Iran", (
+    tester,
+  ) async {
+    stillMotion(tester);
+    tester.view.physicalSize = const Size(1200, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    const loyal = 'https://lists.example/loyal/geosite.dat';
+    final api = FakeApi()
+      ..config = {
+        'proxy': {'listen': '127.0.0.1:10810'},
+        'routing': {'enabled': true, 'region': 'ir'},
+      }
+      ..routingExtra = {
+        'region': 'ir',
+        'source': 'chocolate4u',
+        'sources': [
+          {
+            'id': 'chocolate4u',
+            'name': 'Chocolate4U',
+            'geosite_url': 'https://lists.example/choc/geosite.dat',
+            'geoip_url': 'https://lists.example/choc/geoip.dat',
+          },
+          {
+            'id': 'loyalsoldier',
+            'name': 'Loyalsoldier',
+            'geosite_url': loyal,
+            'geoip_url': 'https://lists.example/loyal/geoip.dat',
+            'missing_regions': ['ir'],
+          },
+        ],
+      };
+    final core = CoreController(
+      () async => api,
+      pollInterval: const Duration(hours: 1),
+    );
+    await tester.pumpWidget(VpnApp(core: core, settings: AppSettings()));
+    core.start();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Routing'));
+    await tester.pumpAndSettle();
+
+    Future<void> pick() async {
+      final row = find.text('List source');
+      await tester.ensureVisible(row);
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Loyalsoldier').last);
+      await tester.pumpAndSettle();
+    }
+
+    String? geosite() =>
+        (api.config['routing'] as Map<String, Object?>)['geosite_url']
+            as String?;
+
+    // Cancelled: nothing changes.
+    await pick();
+    expect(find.text('These lists are incomplete for Iran'), findsOneWidget);
+    expect(find.textContaining('Chocolate4U'), findsWidgets);
+    expect(find.textContaining('is better.'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(geosite(), isNull);
+
+    // Used anyway: saved.
+    await pick();
+    await tester.tap(find.text('Use anyway'));
+    await tester.pumpAndSettle();
+    expect(geosite(), loyal);
+
+    // Another country: no question.
+    api.routingExtra = {...api.routingExtra, 'region': 'cn'};
+    api.config = {
+      'proxy': {'listen': '127.0.0.1:10810'},
+      'routing': {'enabled': true, 'region': 'cn'},
+    };
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Routing'));
+    await tester.pumpAndSettle();
+    await pick();
+    expect(find.text('These lists are incomplete for Iran'), findsNothing);
+    expect(geosite(), loyal);
+
+    await tester.pumpWidget(const SizedBox());
+    core.dispose();
+  });
+
+  testWidgets('routing has an Always through the proxy list, first', (
+    tester,
+  ) async {
+    stillMotion(tester);
+    tester.view.physicalSize = const Size(1200, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final api = FakeApi()
+      ..config = {
+        'proxy': {'listen': '127.0.0.1:10810'},
+        'routing': {
+          'enabled': true,
+          'direct': ['geosite:ir'],
+          'proxy': ['domain:bank.example.ir'],
+        },
+      };
+    final core = CoreController(
+      () async => api,
+      pollInterval: const Duration(hours: 1),
+    );
+    await tester.pumpWidget(VpnApp(core: core, settings: AppSettings()));
+    core.start();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Routing'));
+    await tester.pumpAndSettle();
+
+    final field = find.widgetWithText(TextField, 'Always through the proxy');
+    await tester.ensureVisible(field);
+    expect(
+      tester.widget<TextField>(field).controller!.text,
+      'domain:bank.example.ir',
+    );
+    // Above the Direct list, as the core reads it first.
+    final direct = find.widgetWithText(TextField, 'Direct');
+    expect(
+      tester.getTopLeft(field).dy,
+      lessThan(tester.getTopLeft(direct).dy),
+    );
+
+    await tester.enterText(field, 'domain:bank.example.ir\n192.0.2.8\n');
+    await tester.pump();
+    final save = find.descendant(
+      of: find
+          .ancestor(of: field, matching: find.byType(Column))
+          .first,
+      matching: find.widgetWithText(FilledButton, 'Save'),
+    );
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+    final routing = api.config['routing'] as Map<String, Object?>;
+    expect(routing['proxy'], ['domain:bank.example.ir', '192.0.2.8']);
+
+    await tester.pumpWidget(const SizedBox());
+    core.dispose();
+  });
+
+  testWidgets('routing has a WARP panel: services, sites, other ports', (
+    tester,
+  ) async {
+    stillMotion(tester);
+    tester.view.physicalSize = const Size(1200, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final api = FakeApi()
+      ..config = {
+        'proxy': {'listen': '127.0.0.1:10810'},
+        'routing': {
+          'enabled': true,
+          'warp_services': ['telegram', 'youtube'],
+          'warp': ['domain:chat.example'],
+        },
+      };
+    final core = CoreController(
+      () async => api,
+      pollInterval: const Duration(hours: 1),
+    );
+    await tester.pumpWidget(VpnApp(core: core, settings: AppSettings()));
+    core.start();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Routing'));
+    await tester.pumpAndSettle();
+
+    // The services by name, picked or not; one more keeps their order.
+    FilterChip chip(String name) =>
+        tester.widget<FilterChip>(find.widgetWithText(FilterChip, name));
+    await tester.ensureVisible(find.text('Telegram'));
+    expect(chip('Telegram').selected, isTrue);
+    expect(chip('Instagram').selected, isFalse);
+    expect(chip('WhatsApp').selected, isFalse);
+    expect(chip('YouTube').selected, isTrue);
+    await tester.tap(find.text('WhatsApp'));
+    await tester.pumpAndSettle();
+    var routing = api.config['routing'] as Map<String, Object?>;
+    expect(routing['warp_services'], ['telegram', 'whatsapp', 'youtube']);
+    await tester.tap(find.text('Telegram'));
+    await tester.pumpAndSettle();
+    routing = api.config['routing'] as Map<String, Object?>;
+    expect(routing['warp_services'], ['whatsapp', 'youtube']);
+
+    final sites = find.widgetWithText(TextField, 'Other sites');
+    await tester.ensureVisible(sites);
+    expect(
+      tester.widget<TextField>(sites).controller!.text,
+      'domain:chat.example',
+    );
+
+    // One switch for the ports Mozilla does not support; absent is on, as
+    // the core has it.
+    final ports = find.descendant(
+      of: find
+          .ancestor(
+            of: find.text('Ports Mozilla does not support'),
+            matching: find.byType(Row),
+          )
+          .first,
+      matching: find.byType(Switch),
+    );
+    await tester.ensureVisible(ports);
+    expect(tester.widget<Switch>(ports).value, isTrue);
+    await tester.tap(ports);
+    await tester.pumpAndSettle();
+    routing = api.config['routing'] as Map<String, Object?>;
+    expect(routing['warp_other_ports'], isFalse);
+    expect(find.text('TCP of these sites'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    core.dispose();
+  });
+
   testWidgets('the upstream proxy is in the list of settings', (tester) async {
     stillMotion(tester);
     tester.view.physicalSize = const Size(1200, 1400);
@@ -2462,6 +3232,39 @@ void main() {
       find.widgetWithText(TextField, 'Proxy address'),
       findsOneWidget,
     );
+
+    await tester.pumpWidget(const SizedBox());
+    core.dispose();
+  });
+
+  testWidgets('the home page line about WARP opens its settings', (
+    tester,
+  ) async {
+    stillMotion(tester);
+    tester.view.physicalSize = const Size(1200, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final api = FakeApi()
+      ..warpStatus = {
+        'available': true,
+        'on': true,
+        'active': true,
+        'ready': true,
+      };
+    final core = CoreController(
+      () async => api,
+      pollInterval: const Duration(hours: 1),
+    );
+    await tester.pumpWidget(VpnApp(core: core, settings: AppSettings()));
+    core.start();
+    await tester.pumpAndSettle();
+    await core.runTest();
+    await tester.pumpAndSettle();
+    expect(find.text('WARP mode'), findsNothing);
+    await tester.tap(find.text('Connected through WARP'));
+    await tester.pumpAndSettle();
+    expect(find.text('WARP mode'), findsWidgets);
 
     await tester.pumpWidget(const SizedBox());
     core.dispose();
@@ -3604,11 +4407,11 @@ void main() {
       Updates.quitApp = () async => quit++;
       await tester.pump();
       expect(api.downloads, ['9.9.9']);
-      expect(find.text('Downloading version 9.9.9…'), findsOneWidget);
-      final bar = tester.widget<LinearProgressIndicator>(
-        find.byType(LinearProgressIndicator),
-      );
-      expect(bar.value, closeTo(0.3, 0.001));
+      // Unseen while it downloads, as a browser's update: only that the
+      // version is there.
+      expect(find.text('Downloading version 9.9.9…'), findsNothing);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(find.text('Version 9.9.9 is available.'), findsOneWidget);
       // Downloaded: it waits for the next start, or for Update, which
       // installs it at once, and the app quits.
       api.update = {'state': 'ready', 'version': '9.9.9'};
@@ -3700,6 +4503,35 @@ void main() {
       await done(tester, core);
     });
 
+    testWidgets('an update macOS refused says what to allow, with a download', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      try {
+        final (api, core, _) = await pumpUpdates(
+          tester,
+          update: {
+            'state': 'ready',
+            'version': '9.9.9',
+            'last': {
+              'from': '9.9.8',
+              'to': '9.9.9',
+              'ok': false,
+              'denied': true,
+              'error': 'moving the old Contents aside: operation not permitted',
+            },
+          },
+          found: const Release('9.9.9', page),
+        );
+        expect(api.installs, isEmpty);
+        expect(find.textContaining('App Management'), findsOneWidget);
+        expect(find.byIcon(Icons.download_rounded), findsOneWidget);
+        await done(tester, core);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
+    });
+
     testWidgets('a version found downloads once by itself', (tester) async {
       final (api, core, _) = await pumpUpdates(
         tester,
@@ -3708,7 +4540,40 @@ void main() {
       Updates.found(const Release('9.9.9', page));
       await tester.pump();
       expect(api.downloads, ['9.9.9']);
-      // It failed: not again until the next start.
+      // It failed: unseen, and not asked again before Updates.retryAfter.
+      api.update = {
+        'state': 'failed',
+        'version': '9.9.9',
+        'error': 'the network went away',
+      };
+      await core.refresh();
+      await tester.pump();
+      expect(api.downloads, ['9.9.9']);
+      expect(find.text("Couldn't update to version 9.9.9."), findsNothing);
+      expect(find.text('Version 9.9.9 is available.'), findsOneWidget);
+      // Later it is asked again (the core goes on where it stopped).
+      Updates.retryAfter = Duration.zero;
+      await core.refresh();
+      await tester.pump();
+      expect(api.downloads.length, greaterThan(1));
+      expect(api.downloads.toSet(), {'9.9.9'});
+      // Update, by the user: its download shows, and why it failed.
+      Updates.retryAfter = const Duration(hours: 1);
+      api.update = {
+        'state': 'downloading',
+        'version': '9.9.9',
+        'done': 3,
+        'total': 10,
+      };
+      await tester.tap(find.text('Update'));
+      await tester.pump();
+      await core.refresh();
+      await tester.pump();
+      expect(find.text('Downloading version 9.9.9…'), findsOneWidget);
+      final bar = tester.widget<LinearProgressIndicator>(
+        find.byType(LinearProgressIndicator),
+      );
+      expect(bar.value, closeTo(0.3, 0.001));
       api.update = {
         'state': 'failed',
         'version': '9.9.9',
@@ -3716,7 +4581,6 @@ void main() {
       };
       await core.refresh();
       await tester.pump();
-      expect(api.downloads, ['9.9.9']);
       expect(find.text("Couldn't update to version 9.9.9."), findsOneWidget);
       expect(find.text('Try again'), findsOneWidget);
       await done(tester, core);
@@ -3964,10 +4828,10 @@ void main() {
       final steam = find.text('steam.exe');
       expect(steam, findsOneWidget);
       expect(tester.widget<Text>(steam).textDirection, TextDirection.ltr);
-      expect(find.text('All traffic'), findsOneWidget);
+      expect(find.text('All traffic direct'), findsOneWidget);
 
       // Only its UDP, from the row's choice.
-      await tester.tap(find.text('All traffic'));
+      await tester.tap(find.text('All traffic direct'));
       await tester.pumpAndSettle();
       expect(
         find.text(
@@ -3975,7 +4839,7 @@ void main() {
         ),
         findsOneWidget,
       );
-      await tester.tap(find.text('UDP only'));
+      await tester.tap(find.text('Only UDP direct'));
       await tester.pumpAndSettle();
       expect(programs(), [
         {'name': 'steam.exe', 'udp_only': true},
@@ -4099,6 +4963,48 @@ void main() {
       await tester.pumpAndSettle();
       expect(card, findsNothing);
       api.tun = {...api.tun!, 'state': 'on', 'programs_supported': false};
+      await core.refresh();
+      await tester.pumpAndSettle();
+      expect(card, findsNothing);
+      await done(tester, core);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+    testWidgets('an upstream proxy here whose program was not found', (
+      tester,
+    ) async {
+      final (api, core, _) = await pumpTun(
+        tester,
+        mode: 'tun',
+        tun: {
+          'state': 'on',
+          'installed': true,
+          'programs_supported': true,
+          'upstream_loop': '127.0.0.1:10808',
+        },
+      );
+      final card = find.textContaining('loop back into the VPN');
+      expect(card, findsOneWidget);
+      expect(tester.widget<Text>(card).data, contains('Programs that bypass the VPN'));
+      expect(tester.widget<Text>(card).data, contains('\u2066127.0.0.1:10808\u2069'));
+
+      // macOS: no program can skip the TUN, so another way.
+      api.tun = {...api.tun!, 'programs_supported': false};
+      await core.refresh();
+      await tester.pumpAndSettle();
+      expect(card, findsOneWidget);
+      expect(tester.widget<Text>(card).data, contains('system proxy mode'));
+
+      // Found and left out, or the TUN not on: nothing.
+      api.tun = {
+        ...api.tun!,
+        'programs_supported': true,
+        'upstream_loop': '',
+        'upstream_program': 'xray.exe',
+      };
+      await core.refresh();
+      await tester.pumpAndSettle();
+      expect(card, findsNothing);
+      api.tun = {...api.tun!, 'state': 'starting', 'upstream_loop': '127.0.0.1:10808'};
       await core.refresh();
       await tester.pumpAndSettle();
       expect(card, findsNothing);
@@ -4310,10 +5216,10 @@ void _connectingRingTests() {
   }
 
   // Painting the contour lines costs some 3,400 trigonometric calls, so the
-  // drift must never repaint them: they rasterize once and the rotation
-  // transforms that finished layer. A RepaintBoundary on the wrong side of
-  // the rotation would look identical and quietly cost that per frame.
-  testWidgets('the drifting background is transformed, never repainted', (
+  // arc's frames while connecting must not paint them again: they stand
+  // still in a layer of their own. Turning them made every frame draw them
+  // again, which kept a laptop's GPU busy for the whole connection.
+  testWidgets('while connecting, the background is not painted again', (
     tester,
   ) async {
     // Motion stays on: this test is about what the frames cost.
@@ -4350,7 +5256,7 @@ void _connectingRingTests() {
     expect(
       debugContourPaints,
       painted,
-      reason: 'the contour lines were repainted while drifting',
+      reason: 'the contour lines were painted again while connecting',
     );
 
     await tester.pumpWidget(const SizedBox());
@@ -4397,6 +5303,7 @@ void _connectingRingTests() {
 class _UnansweredApi extends FakeApi {
   @override
   Future<LocationList> locations() async => LocationList.fromJson({
+    'pinged_through_warp': warpStatus?['active'] == true,
     'locations': [
       {'code': 'NL', 'name': 'Netherlands', 'ping_error': 'timeout'},
       {'code': 'DE', 'name': 'Germany', 'ping_error': 'timeout'},

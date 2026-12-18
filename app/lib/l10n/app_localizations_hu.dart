@@ -203,6 +203,9 @@ class AppLocalizationsHu extends AppLocalizations {
   String get statusNeedsSignIn => 'Bejelentkezés szükséges';
 
   @override
+  String get statusRefused => 'Elutasítva';
+
+  @override
   String get statusReserved => 'Tartalék';
 
   @override
@@ -259,7 +262,7 @@ class AppLocalizationsHu extends AppLocalizations {
 
   @override
   String get reasonNotEntitled =>
-      'A Mozilla elutasította ezt a fiókot; később újrapróbálkozunk.';
+      'A Mozilla elutasította ezt a fiókot. Jelentkezzen be újra; ha ismét elutasítja, a Mozilla nem ad VPN-t ennek a fióknak (gyakran ideiglenes e-mailes fiókoknál), ezért adjon hozzá másik fiókot.';
 
   @override
   String get more => 'Továbbiak';
@@ -711,7 +714,19 @@ class AppLocalizationsHu extends AppLocalizations {
 
   @override
   String get noLocationAnswered =>
-      'A szerverek le vannak tiltva ezen az interneten. Nyomja meg a csatlakozás gombot a kezdőlapon; az alkalmazás magától utat talál a tiltás megkerülésére. Utána teszteljen újra.';
+      'Egy szerver sem válaszolt; a szerverek le vannak tiltva ezen az interneten. Kapcsolja be a WARP-ot a Beállításokban, hogy az alkalmazás azon keresztül teszteljen.';
+
+  @override
+  String get noLocationAnsweredWarp =>
+      'Egy szerver sem válaszolt, még a WARP-on keresztül sem. Próbáljon ki egy másik internetkapcsolatot.';
+
+  @override
+  String get noLocationAnsweredPlain =>
+      'Egy szerver sem válaszolt. Próbáljon ki egy másik internetkapcsolatot.';
+
+  @override
+  String get noLocationAnsweredWarpLater =>
+      'Egy szerver sem válaszolt. A WARP még keresi az utat; próbálja újra egy kicsit később.';
 
   @override
   String get dataUsage => 'Adathasználat';
@@ -946,7 +961,7 @@ class AppLocalizationsHu extends AppLocalizations {
 
   @override
   String get directRulesHint =>
-      'A lista webhelyei és címei VPN nélkül, közvetlenül a saját internetkapcsolatán nyílnak meg. A választott ország szabályai már itt vannak: sorokat adhat hozzá, módosíthat vagy törölhet. Másik ország választása lecseréli őket annak szabályaira.';
+      'A lista oldalai és címei VPN nélkül, közvetlenül a saját internetkapcsolatán nyílnak meg.';
 
   @override
   String get restoreRegionRules => 'Az ország szabályainak visszaállítása';
@@ -956,7 +971,14 @@ class AppLocalizationsHu extends AppLocalizations {
 
   @override
   String get blockRulesHint =>
-      'A lista webhelyei és címei egyáltalán nem nyílnak meg, sem közvetlenül, sem VPN-en keresztül: hirdetésekhez vagy olyan oldalakhoz, amelyeket soha nem akar elérni.';
+      'A lista oldalai és címei tiltva vannak: például a hirdetések, vagy olyan oldalak, amelyeket sosem akar megnyitni.';
+
+  @override
+  String get proxyRules => 'Mindig a proxyn át';
+
+  @override
+  String get proxyRulesHint =>
+      'A lista oldalai és címei mindig a proxyn mennek, akkor is, ha a Közvetlen vagy a Tiltás lista is tartalmazza őket.';
 
   @override
   String get rulesTitle => 'Szabályok';
@@ -969,6 +991,22 @@ class AppLocalizationsHu extends AppLocalizations {
 
   @override
   String get routingLists => 'Geo-fájlok';
+
+  @override
+  String routingMissingTags(String rules) {
+    return 'Kimaradt, mert a listákban nincs ilyen címke: $rules. Egy másik listaforrásban lehet.';
+  }
+
+  @override
+  String get listSourceNoIranTitle => 'Ezek a listák Iránhoz hiányosak';
+
+  @override
+  String listSourceNoIran(String source, String better) {
+    return 'A(z) $source nem tartalmazza Irán oldalainak listáját, így azok a VPN-en mennek. Iránhoz a(z) $better jobb.';
+  }
+
+  @override
+  String get listSourceNoIranConfirm => 'Mégis használom';
 
   @override
   String get listSource => 'Listák forrása';
@@ -1269,6 +1307,16 @@ class AppLocalizationsHu extends AppLocalizations {
   }
 
   @override
+  String updateDenied(String version) {
+    return 'A rendszer nem engedte, hogy az alkalmazás lecserélje a fájljait, így a(z) $version verzió nem települt. Töltse le, és telepítse kézzel.';
+  }
+
+  @override
+  String updateDeniedMac(String version) {
+    return 'A macOS nem engedte, hogy az alkalmazás frissítse magát a(z) $version verzióra. Engedélyezze az Arman VPN-t itt: System Settings › Privacy & Security › App Management, vagy töltse le az új verziót.';
+  }
+
+  @override
   String get repoNotSet => 'A GitHub-tároló még nincs beállítva.';
 
   @override
@@ -1504,8 +1552,23 @@ class AppLocalizationsHu extends AppLocalizations {
   String get modeSelectedAppsHint => 'Csak a kiválasztott alkalmazások';
 
   @override
-  String selectedAppsCount(String count) {
-    return 'Kiválasztott alkalmazások  $count';
+  String selectedAppsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count alkalmazás a VPN-en át',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String bypassAppsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count alkalmazás közvetlenül',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -1757,13 +1820,13 @@ class AppLocalizationsHu extends AppLocalizations {
   String get programFiles => 'Programok';
 
   @override
-  String get tunProgramAll => 'Teljes forgalom';
+  String get tunProgramAll => 'Teljes forgalom közvetlenül';
 
   @override
   String get tunProgramAllHint => 'A teljes program közvetlenül csatlakozik.';
 
   @override
-  String get tunProgramUdp => 'Csak UDP';
+  String get tunProgramUdp => 'Csak UDP közvetlenül';
 
   @override
   String get tunProgramUdpHint =>
@@ -1775,6 +1838,16 @@ class AppLocalizationsHu extends AppLocalizations {
   @override
   String udpNoticeBody(String program) {
     return 'A(z) $program UDP-forgalma nem megy át a VPN-en.';
+  }
+
+  @override
+  String upstreamLoopBody(String address) {
+    return 'A(z) $address felsőbb szintű proxy ezen a számítógépen fut, de a programja nem található. Add hozzá a „VPN-t megkerülő programok” listához (Beállítások, TUN), különben a kapcsolatai visszakerülnek a VPN-be.';
+  }
+
+  @override
+  String upstreamLoopBodyMac(String address) {
+    return 'A(z) $address felsőbb szintű proxy ezen a számítógépen fut, és TUN módban a kapcsolatai visszakerülnek a VPN-be. Használd a rendszerproxy módot, vagy egy másik eszközön futó proxyt.';
   }
 
   @override
@@ -1930,6 +2003,84 @@ class AppLocalizationsHu extends AppLocalizations {
 
   @override
   String get warpOnlyConfirm => 'Bekapcsolás';
+
+  @override
+  String get warpAdvanced => 'WARP-beállítások';
+
+  @override
+  String get warpSni => 'SNI';
+
+  @override
+  String get warpSniInvalid => 'Adjon meg egy domaint, például chatgpt.com';
+
+  @override
+  String get warpEndpoint => 'Endpoint';
+
+  @override
+  String get warpEndpointInvalid =>
+      'Adjon meg IP-t és portot, például 162.159.198.1:443';
+
+  @override
+  String get warpWay => 'Fragment';
+
+  @override
+  String get warpSniSuggested => 'Javasolt nevek';
+
+  @override
+  String get warpSniInUse => 'most használt';
+
+  @override
+  String get warpScan => 'Scan mode';
+
+  @override
+  String get warpMtu => 'MTU';
+
+  @override
+  String get warpMtuInvalid => 'Szám 576 és 1500 között';
+
+  @override
+  String get warpFingerprint => 'TLS fingerprint';
+
+  @override
+  String get warpTransport => 'Transport';
+
+  @override
+  String get warpNoize => 'Obfuscation profile';
+
+  @override
+  String get warpNoizeH3Only => 'Csak HTTP/3-mal';
+
+  @override
+  String get warpServices => 'WARP-on át menő alkalmazások';
+
+  @override
+  String get warpServicesHint =>
+      'Amit itt kiválaszt vagy hozzáad, az a Mozilla helyett a WARP-on megy. Ha a WARP nem kapcsolódik, a Mozillán megy.';
+
+  @override
+  String get serviceTelegram => 'Telegram';
+
+  @override
+  String get serviceInstagram => 'Instagram';
+
+  @override
+  String get serviceWhatsapp => 'WhatsApp';
+
+  @override
+  String get serviceYoutube => 'YouTube';
+
+  @override
+  String get warpRules => 'Más oldalak';
+
+  @override
+  String get warpRulesHint => 'Domainek vagy IP-k, soronként egy';
+
+  @override
+  String get warpOtherPorts => 'Portok, amelyeket a Mozilla nem támogat';
+
+  @override
+  String get warpOtherPortsHint =>
+      'Ezeken a portokon a TCP- és UDP-forgalom a WARP-on megy.';
 
   @override
   String get failWarp => 'A WARP utat keres a csatlakozáshoz. Kérjük, várjon.';

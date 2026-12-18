@@ -176,10 +176,14 @@ func TestTunnelAllowsUDPThroughWarp(t *testing.T) {
 	if d.TunnelAllowsUDP("149.154.167.51", "599") {
 		t.Fatal("a port Mozilla does not carry is allowed without WARP")
 	}
+	proxy.SetWarpOtherPorts(true)
 	proxy.SetWarpUDP(func(context.Context, string) (proxy.UDPTunnel, error) {
 		return nil, errors.New("not opened in this test")
 	}, false)
-	t.Cleanup(func() { proxy.SetWarpUDP(nil, false) })
+	t.Cleanup(func() {
+		proxy.SetWarpUDP(nil, false)
+		proxy.SetWarpOtherPorts(true)
+	})
 	if !d.TunnelAllowsUDP("149.154.167.51", "599") {
 		t.Error("a call's port is refused through WARP")
 	}
@@ -193,6 +197,20 @@ func TestTunnelAllowsUDPThroughWarp(t *testing.T) {
 	if got, want := d.TunUDPPorts(), []proxy.PortRange{{From: 1, To: 442}, {From: 444, To: 65535}}; !slices.Equal(got, want) {
 		t.Errorf("TUN ports through WARP %v, want %v", got, want)
 	}
+
+	// Other ports off: only what the WARP rules match, to any port.
+	writeTestGeoIP(t, d, map[string][]string{"private": {"10.0.0.0/8"}})
+	d.applyRouting(config.Routing{Enabled: true, Warp: []string{"149.154.160.0/20"}})
+	if !d.TunnelAllowsUDP("149.154.167.51", "599") {
+		t.Error("a WARP rule's call is refused")
+	}
+	if d.TunnelAllowsUDP("203.0.113.7", "599") {
+		t.Error("another port goes with warp_other_ports off")
+	}
+	if got, want := d.TunUDPPorts(), []proxy.PortRange{{From: 1, To: 442}, {From: 444, To: 65535}}; !slices.Equal(got, want) {
+		t.Errorf("TUN ports for the rules %v, want %v", got, want)
+	}
+
 	proxy.SetWarpUDP(nil, false)
 	if got, want := d.TunUDPPorts(), d.VPNUDPPorts(); !slices.Equal(got, want) {
 		t.Errorf("TUN ports without WARP %v, want Mozilla's %v", got, want)

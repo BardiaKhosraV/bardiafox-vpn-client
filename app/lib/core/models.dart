@@ -367,7 +367,9 @@ class TunState {
       serviceVersion = _str(j['service_version']),
       installed = _bool(j['installed']),
       programsSupported = _bool(j['programs_supported']),
-      refusedUdp = _str(j['refused_udp']);
+      refusedUdp = _str(j['refused_udp']),
+      upstreamProgram = _str(j['upstream_program']),
+      upstreamLoop = _str(j['upstream_loop']);
 
   /// off, starting, on, or error.
   final String state;
@@ -387,6 +389,15 @@ class TunState {
   /// The file name of the last program whose UDP (a call or a game) the
   /// running TUN refused, while it does not skip the VPN; "" for none.
   final String refusedUdp;
+
+  /// The program of the upstream proxy on this computer, which skips the
+  /// VPN by itself while the TUN runs; "" for none.
+  final String upstreamProgram;
+
+  /// The upstream proxy's address when it is on this computer and its
+  /// program could not skip the VPN (not found, or macOS): its connections
+  /// loop back into the VPN. "" otherwise.
+  final String upstreamLoop;
 
   bool get on => state == 'on';
   bool get starting => state == 'starting';
@@ -462,7 +473,8 @@ class UpdateResult {
     : from = _str(j['from']),
       to = _str(j['to']),
       ok = _bool(j['ok']),
-      error = _str(j['error']);
+      error = _str(j['error']),
+      denied = _bool(j['denied']);
 
   final String from;
   final String to;
@@ -470,6 +482,10 @@ class UpdateResult {
   /// The new version runs; otherwise the old one was kept or put back.
   final bool ok;
   final String error;
+
+  /// The system refused to change the app's files (on macOS, App
+  /// Management), so trying again does not help.
+  final bool denied;
 }
 
 /// A real delay below this many milliseconds is good; more may be a passing
@@ -586,6 +602,15 @@ class CoreStatus {
       warpActive = _bool(_map(j['warp'])['active']),
       warpOnly = _bool(_map(j['warp'])['only']),
       warpStarting = _bool(_map(j['warp'])['starting']),
+      warpWays = [
+        for (final w in (_map(j['warp'])['ways'] as List?) ?? const [])
+          if (w is String) w,
+      ],
+      warpSniNames = [
+        for (final n in (_map(j['warp'])['sni_names'] as List?) ?? const [])
+          if (n is String) n,
+      ],
+      warpSni = _str(_map(j['warp'])['sni']),
       networkChangedAt = _time(j['network_changed_at']),
       dataDir = _str(j['data_dir']);
 
@@ -627,6 +652,14 @@ class CoreStatus {
   /// network makes long; or, through WARP, its tunnel is lost and it looks
   /// for another ([warpSearching] says either).
   final bool warpStarting;
+
+  /// The ways this build reaches WARP's gateways by (network.warp_way).
+  final List<String> warpWays;
+
+  /// The server names suggested for network.warp_sni (the update manifest's,
+  /// then the build's own), and the one the engine uses now ("" for none).
+  final List<String> warpSniNames;
+  final String warpSni;
   bool get warpSearching =>
       warpStarting || ((warpActive || warpOnly) && !warpReady);
 

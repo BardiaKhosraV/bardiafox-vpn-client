@@ -223,6 +223,7 @@ const PHASE_LABELS = { running: "Connected", waiting: "Waiting", starting: "Star
 // is spent says so instead of "Threshold reached".
 function statusLabel(account, status = account.status) {
   if (status === "reserved" && account.reason_code === "quota_exhausted") return "Quota used up";
+  if (status !== "disabled" && account.reason_code === "not_entitled") return "Refused";
   return STATUS_LABELS[status] || status;
 }
 
@@ -661,8 +662,12 @@ function hostPort(host, port) {
 // Routing settings: the rule lists are textareas (one rule per line) and
 // the update interval is edited in days.
 function fillRoutingFields(routing) {
+  $("#routing-proxy").value = (routing.proxy || []).join("\n");
   $("#routing-direct").value = (routing.direct || []).join("\n");
   $("#routing-block").value = (routing.block || []).join("\n");
+  $("#routing-warp").value = (routing.warp || []).join("\n");
+  const services = routing.warp_services || [];
+  for (const box of document.querySelectorAll(".warp-service")) box.checked = services.includes(box.value);
   const hours = parseInt((String(routing.update_interval || "").match(/(\d+)h/) || [])[1] || "240", 10);
   $("#routing-days").value = Math.max(1, Math.round(hours / 24));
   syncAdsSwitch();
@@ -688,8 +693,11 @@ $("#routing-block").addEventListener("input", syncAdsSwitch);
 function routingFromForm(config) {
   const lines = (selector) => $(selector).value.split("\n").map((line) => line.trim()).filter(Boolean);
   config.routing = config.routing || {};
+  config.routing.proxy = lines("#routing-proxy");
   config.routing.direct = lines("#routing-direct");
   config.routing.block = lines("#routing-block");
+  config.routing.warp = lines("#routing-warp");
+  config.routing.warp_services = [...document.querySelectorAll(".warp-service")].filter((box) => box.checked).map((box) => box.value);
   const days = Math.min(365, Math.max(1, parseInt($("#routing-days").value, 10) || 10));
   config.routing.update_interval = `${days * 24}h`;
 }
@@ -718,6 +726,10 @@ function renderRoutingStatus(view) {
       : el("span", { text: "Not downloaded yet" }),
     files.length ? el("span", { class: "muted", text: files.map((f) => `${f.name} ${(f.size / 1048576).toFixed(1)} MB`).join(" · ") }) : null,
     view.last_error ? el("span", { class: "form-error", text: `The last update failed: ${view.last_error}` }) : null,
+    // Rules whose tags these lists lack are left out; another source has them.
+    (view.missing_tags || []).length
+      ? el("span", { class: "form-error", text: `Not in these lists, so left out: ${view.missing_tags.join(", ")}. Choose another source.` })
+      : null,
   ].filter(Boolean));
 }
 
@@ -973,19 +985,25 @@ function renderAccounts() {
     const status = account.enabled ? account.status : "disabled";
     // The active account is ready by definition: "Active" takes the place
     // of "Ready", so every row keeps its chips on one line.
+    // Mozilla refused it (Guardian's 403): signing in again may help, else
+    // the account does not get the VPN; waiting for a date does not.
+    const refused = account.reason_code === "not_entitled";
     const meta = el("div", { class: "account-meta" },
-      account.active && status === "ready" ? el("span", { class: "chip active", text: "Active" }) : el("span", { class: "chip " + status, text: statusLabel(account, status) }),
+      account.active && status === "ready" ? el("span", { class: "chip active", text: "Active" }) : el("span", { class: "chip " + (refused && status !== "disabled" ? "bad" : status), text: statusLabel(account, status) }),
       account.email && account.email !== account.name ? el("span", { text: account.email }) : null,
-      account.retry_at && account.status !== "ready" ? el("span", { text: `until ${formatTime(account.retry_at)}` }) : null,
+      account.retry_at && account.status !== "ready" && !refused ? el("span", { text: `until ${formatTime(account.retry_at)}` }) : null,
     );
-    const reason = account.reason ? el("div", { class: "account-meta", text: account.reason }) : null;
+    const reasonText = refused
+      ? "Mozilla refused this account. Sign in to it again; if it is refused again, Mozilla does not give this account the VPN (often one with a temporary email), so add another account."
+      : account.reason;
+    const reason = reasonText ? el("div", { class: "account-meta", text: reasonText }) : null;
     const actions = el("div", { class: "account-actions" },
       button("", () => moveAccount(index, -1), { cls: "btn ghost icon sm", iconName: "up", title: "Move up", disabled: index === 0 }),
       button("", () => moveAccount(index, 1), { cls: "btn ghost icon sm", iconName: "down", title: "Move down", disabled: index === state.accounts.length - 1 }),
       // An account that must sign in again cannot be used before that.
-      account.enabled && !account.active && account.status !== "reauth_required" ? button("Use now", () => accountAction(account, "activate", "Switching to this account")) : null,
+      account.enabled && !account.active && account.status !== "reauth_required" && !refused ? button("Use now", () => accountAction(account, "activate", "Switching to this account")) : null,
       button("", () => accountAction(account, "refresh", "Quota refreshed"), { cls: "btn ghost icon sm", iconName: "refresh", title: "Refresh quota" }),
-      account.status === "reauth_required" ? button("Sign in again", () => signInAgain(account), { cls: "btn sm primary" }) : null,
+      account.status === "reauth_required" || refused ? button("Sign in again", () => signInAgain(account), { cls: "btn sm primary" }) : null,
       button(account.enabled ? "Disable" : "Enable", () => setEnabled(account, !account.enabled)),
       button("", () => removeAccount(account), { cls: "btn ghost icon sm danger", iconName: "trash", title: "Remove" }),
     );
@@ -1737,7 +1755,7 @@ $("#relay-test-copy").addEventListener("click", () => copyText($("#relay-test-lo
 $("#relay-test-close").addEventListener("click", () => $("#relay-test-dialog").close());
 $("#relay-test-dialog").addEventListener("close", () => relayTestAbort?.abort());
 
-const INT_FIELDS = ["proxy.upstream_connections", "proxy.max_connections"];
+const INT_FIELDS = ["proxy.upstream_connections", "proxy.max_connections", "network.warp_mtu"];
 const FLOAT_FIELDS = ["accounts.switch_threshold_percent"];
 
 function getPath(object, path) {
@@ -1830,12 +1848,20 @@ function requireUpstreamProxy() {
 // What a paste may bring goes by itself: spaces, a scheme, the port with the
 // address. The core refuses a missing half.
 function upstreamProxyFromForm() {
-  const host = $("#upstream-host").value.replace(/\s/g, "").replace(/^.*:\/\//, "").replace(/\/$/, "");
+  const typed = $("#upstream-host").value.replace(/\s/g, "");
+  // A pasted socks5:// or http:// says the proxy's kind: kept for the core,
+  // which reads it and drops it.
+  const scheme = (typed.match(/^([a-z0-9]+):\/\//i) || [])[1] || "";
+  const host = typed.replace(/^.*:\/\//, "").replace(/\/$/, "");
   const port = $("#upstream-port").value.replace(/\s/g, "");
+  let address;
   // With its port already: one colon, or one after IPv6's brackets.
-  if (/^[^:]+:[^:]*$/.test(host) || /^\[.*\]:/.test(host)) return host;
-  const bare = host.replace(/^\[|\]$/g, "");
-  return bare || port ? hostPort(bare, port) : "";
+  if (/^[^:]+:[^:]*$/.test(host) || /^\[.*\]:/.test(host)) address = host;
+  else {
+    const bare = host.replace(/^\[|\]$/g, "");
+    address = bare || port ? hostPort(bare, port) : "";
+  }
+  return address && scheme ? `${scheme}://${address}` : address;
 }
 
 function listenFromForm(prefix) {
@@ -1857,7 +1883,10 @@ function collectSettings() {
   config.proxy.listen = listenFromForm("proxy");
   config.dashboard.listen = listenFromForm("dash");
   config.network = config.network || {};
-  config.network.upstream_proxy = upstreamProxyFromForm();
+  const upstream = upstreamProxyFromForm();
+  // Another proxy: its kind is found out again, unless its address says it.
+  if (upstream !== (config.network.upstream_proxy || "")) config.network.upstream_proxy_type = "";
+  config.network.upstream_proxy = upstream;
   warpModeToConfig(config.network, $("#f-warp-mode").value);
   config.dns = config.dns || {};
   config.dns.servers = dnsServersFromForm();
@@ -1938,7 +1967,21 @@ async function loadWarp() {
   const lines = info.lines || [];
   $("#warp-log-row").hidden = missing || lines.length === 0;
   $("#warp-log").textContent = lines.join("\n");
+  fillWarpChoices();
 }
+
+// The server names the engine chooses among (the update manifest's, then
+// the build's), offered under the SNI field, with the one in use.
+function fillWarpChoices() {
+  const warp = (state.status && state.status.warp) || {};
+  $("#warp-sni-names").replaceChildren(...(warp.sni_names || []).map((name) => el("option", { value: name })));
+  $("#warp-sni-hint").textContent = warp.sni
+    ? `The name WARP's TLS handshake sends; now ${warp.sni}`
+    : "The name WARP's TLS handshake sends";
+  // The obfuscation profile is for HTTP/3 only.
+  $("#warp-noize-row").hidden = $("#f-warp-transport").value !== "h3";
+}
+$("#f-warp-transport").addEventListener("change", fillWarpChoices);
 
 $("#warp-test").addEventListener("click", async () => {
   const button = $("#warp-test");

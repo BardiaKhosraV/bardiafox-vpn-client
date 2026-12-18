@@ -218,6 +218,21 @@ class CoreService : VpnService() {
             turnOff(this)
             return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_RESTART) {
+            // The notification's Restart, when the connection seems stuck:
+            // the core connects again from nothing (mobile.Restart), and
+            // the VPN's tunnel is set up again on it.
+            if (on) {
+                CrashReport.note("the connection restarts (the notification's Restart)")
+                worker.execute {
+                    mobile.Mobile.restart()
+                    main.post {
+                        if (on && usesVpn(this) && !startTunnel()) turnOff(this)
+                    }
+                }
+            }
+            return START_STICKY
+        }
         if (intent?.action == ACTION_RECONNECT) {
             // New settings: the apps left out of the VPN, or the mode.
             if (on) {
@@ -443,6 +458,10 @@ class CoreService : VpnService() {
             this, 1, Intent(this, CoreService::class.java).setAction(ACTION_STOP),
             PendingIntent.FLAG_IMMUTABLE,
         )
+        val restart = PendingIntent.getService(
+            this, 2, Intent(this, CoreService::class.java).setAction(ACTION_RESTART),
+            PendingIntent.FLAG_IMMUTABLE,
+        )
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, CHANNEL)
         } else {
@@ -458,12 +477,14 @@ class CoreService : VpnService() {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .addAction(Notification.Action.Builder(null, getString(R.string.notification_stop), stop).build())
+            .addAction(Notification.Action.Builder(null, getString(R.string.notification_restart), restart).build())
             .build()
     }
 
     companion object {
         const val ACTION_STOP = "com.arman.firefoxvpn.STOP"
         private const val ACTION_RECONNECT = "com.arman.firefoxvpn.RECONNECT"
+        private const val ACTION_RESTART = "com.arman.firefoxvpn.RESTART"
         private const val PREFS = "vpn"
         private const val MODE = "app_mode"
         const val MODE_EXCLUDE = "exclude"
